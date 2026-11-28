@@ -11,6 +11,8 @@ const SAVE_KEY = 'driftheist.save.v1';
 function newCarRec(id) { const s = CARS[id]; return { paint: s.colors[0], rim: s.rim, rimColor: s.rimColor || '#c9ced6', neon: null, up: { engine: 0, tires: 0, brakes: 0, susp: 0, nitro: 0 }, dmg: { f: 0, r: 0, l: 0, rt: 0 } }; }
 function defaultSave() { return { v: 1, cash: 1500, car: 'bulldog', cars: { bulldog: newCarRec('bulldog') }, tokens: [], jumps: [], done: {}, stats: { drift: 0, jumps: 0, races: 0, escapes: 0 }, set: { vol: 0.8, mus: 0.5, shadow: true, blur: true, muted: false }, t: 19.3 }; }
 function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) { const d = defaultSave(); return Object.assign(d, s, { set: Object.assign(d.set, s.set || {}), stats: Object.assign(d.stats, s.stats || {}) }); } } catch (e) {} return defaultSave(); }
+// GT-R default went from cyan to gloss black: move cars still on the old untouched default over once
+function migrateSave(s) { const v = s && s.cars && s.cars.vireo; if (v && !(s.set && s.set.vireoBlack)) { if (v.paint === '#00d2ff') v.paint = '#0e0f12'; s.set = s.set || {}; s.set.vireoBlack = 1; } return s; }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch (e) {} }
 
 // ---------------- sky ----------------
@@ -77,7 +79,7 @@ class Mountains {
 
 // ---------------- global game object ----------------
 const G = DH.G = {
-  save: loadSave(), mode: 'title', paused: false, time: 0, timeScale: 1, targetScale: 1, hour: 19.3, rain: 0, rainTarget: 0, auto: true,
+  save: migrateSave(loadSave()), mode: 'title', paused: false, time: 0, timeScale: 1, targetScale: 1, hour: 19.3, rain: 0, rainTarget: 0, auto: true,
   keys: {}, cars: [], world: null, tmpBoxes: [], shakeAmt: 0, camMode: 0, night: 0, lastSafe: { x: 0, z: 0, yaw: 0 },
   drift: { chain: 0, mult: 1, t: 0, grace: 0, best: 0, active: false, total: 0 },
   hudOn: false, stepCount: 0, fps: 60, fpsAcc: 0, fpsN: 0, quality: 1

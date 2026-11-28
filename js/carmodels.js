@@ -297,7 +297,11 @@ DH.buildModelCar = function (spec, cfg, base) {
 
   // own copies of the materials we drive
   const police = spec.id === 'cruiser';
-  const bodyMat = new THREE.MeshPhysicalMaterial({ color: cfg.paint || (police ? '#111216' : spec.colors[0]), metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.35 });
+  // paint hexes are sRGB (what the garage swatches show); three r128 takes Color.set() values as linear, so convert or every
+  // paint renders washed out (black came out as mid grey)
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cfg.paint || (police ? '#111216' : spec.colors[0])).convertSRGBToLinear(), metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.35 });
+  const envBase = () => (bodyMat.color.r + bodyMat.color.g + bodyMat.color.b < 0.03 ? 0.5 : 1.35);
+  { const c0 = bodyMat.color, dark = c0.r + c0.g + c0.b < 0.03; if (dark) { bodyMat.metalness = 0.15; bodyMat.roughness = 0.08; bodyMat.envMapIntensity = 0.5; } }
   const tailMat = new THREE.MeshStandardMaterial({ color: 0x3a0508, emissive: 0x500008, roughness: 0.25, metalness: 0.1 });
   const lightMat = new THREE.MeshStandardMaterial({ color: 0xdde4ea, emissive: 0x9a9890, roughness: 0.1, metalness: 0.3 });
   const rimMats = [], swap = new Map();
@@ -370,15 +374,18 @@ DH.buildModelCar = function (spec, cfg, base) {
 
   const o = {
     root: root3, shell, body: null, bodyMat, wheels, spec, bar, glowMat, tailMat, lightMat, oz: T.oz, isModel: true, tailSpots: T.tailSpots, credit: T.credit,
-    setPaint(hex) { bodyMat.color.set(hex); },
+    // very dark paints: less metal flake and env reflection so black reads as deep black, not grey, under bright light
+    setPaint(hex) { bodyMat.color.set(hex).convertSRGBToLinear(); bodyMat.metalness = bodyMat.color.r + bodyMat.color.g + bodyMat.color.b < 0.03 ? 0.15 : 0.55; this.applyWear(); },
     setRim(style, color) { for (const m of rimMats) if (m.color) m.color.set(color); },
     setNeon(hex) { if (hex) { glowMat.color.set(hex); glowMat.opacity = 0.5; } else glowMat.opacity = 0; },
     setBrake(on) { tailMat.emissive.setHex(on ? 0xff1a24 : 0x500008); tailMat.emissiveIntensity = on ? 2.4 : 1; },
     setHeadlights(on) { lightMat.emissive.setHex(on ? 0xffffff : 0x9a9890); lightMat.emissiveIntensity = on ? 2.2 : 1; },
     // no vertex dents on shared model geometry: crashes wear the paint instead (clearcoat dulls, finish goes rough)
     wear: 0,
-    dent(lf, ll, amt) { this.wear = Math.min(1, this.wear + amt * 1.6); const w = this.wear; bodyMat.clearcoat = 1 - 0.85 * w; bodyMat.clearcoatRoughness = 0.03 + 0.45 * w; bodyMat.roughness = 0.22 + 0.38 * w; bodyMat.envMapIntensity = 1.35 - 0.6 * w; },
-    resetDents() { this.wear = 0; bodyMat.clearcoat = 1; bodyMat.clearcoatRoughness = 0.03; bodyMat.roughness = 0.22; bodyMat.envMapIntensity = 1.35; },
+    dent(lf, ll, amt) { this.wear = Math.min(1, this.wear + amt * 1.6); this.applyWear(); },
+    // crash wear: a light dulling of the clear coat (it used to go fully matte-grey, which made dark cars look grey)
+    applyWear() { const w = this.wear || 0, dark = bodyMat.color.r + bodyMat.color.g + bodyMat.color.b < 0.03; bodyMat.clearcoat = 1 - 0.4 * w; bodyMat.clearcoatRoughness = 0.03 + 0.18 * w; bodyMat.roughness = (dark ? 0.08 : 0.22) + 0.18 * w; bodyMat.envMapIntensity = envBase() * (1 - 0.25 * w); },
+    resetDents() { this.wear = 0; bodyMat.clearcoat = 1; bodyMat.clearcoatRoughness = 0.03; bodyMat.roughness = bodyMat.color.r + bodyMat.color.g + bodyMat.color.b < 0.03 ? 0.08 : 0.22; bodyMat.envMapIntensity = envBase(); },
     sync(st) {
       root3.position.set(st.x, st.y, st.z); root3.rotation.set(st.pitch, st.yaw, st.roll + st.flip);
       shell.rotation.set(st.pitchS, 0, st.rollS); shell.position.y = st.heave;

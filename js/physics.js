@@ -40,7 +40,7 @@ const CARS = {
     rollGain: 0.0085, pitchGain: 0.0065, springW: 11.5, springZ: 0.38, rideH: 0.26,
     dims: { len: 4.45, wid: 1.95, hgt: 1.15, wr: 0.345 },
     gears: [0.2, 0.36, 0.54, 0.76, 1.0], maxRpm: 8200, idle: 1000, sound: { cyl: 6, rough: 0.12, tone: 1.2, turbo: 1 },
-    colors: ['#00d2ff', '#ff2d95', '#f4f4f4', '#7a3cff'], rim: 'mesh'
+    colors: ['#0e0f12', '#00d2ff', '#ff2d95', '#f4f4f4', '#7a3cff'], rim: 'mesh'
   },
   rhino: {
     id: 'rhino', name: 'DUNE RHINO', cls: 'OFF-ROAD', price: 9500,
