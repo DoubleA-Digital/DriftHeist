@@ -1,6 +1,6 @@
-// Drift Heist - streaming radio station: an artist's official music videos through the YouTube IFrame Player API.
+// Drift Heist - streaming radio station: an artist's audio tracks (YouTube 'Topic' uploads: cover art only) via the YouTube IFrame Player API.
 // (Spotify's embed can't have its volume set from the page; YouTube's can, so the MUSIC slider and mute work.)
-// The player stays visible in a small panel, as YouTube requires.
+// The player has to stay visible (YouTube's terms); it's kept to a small cover-art thumbnail.
 (function (root) {
 'use strict';
 const DH = root.DH;
@@ -32,7 +32,7 @@ DH.radioStream = {
     loadApi().then(YT => {
       if (player) { if (ready) { player.loadPlaylist(ids, 0); player.setShuffle(true); applyVol(); } return; }
       player = new YT.Player('ytRadio', {
-        width: 288, height: 162, playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 },
+        width: 200, height: 113, playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 },
         events: {
           onReady: () => { ready = true; player.cuePlaylist(want, 0); player.setShuffle(true); player.setLoop(true); applyVol(); player.playVideo(); },
           onError: () => { try { player.nextVideo(); } catch (e) {} }   // owner disabled embedding on one video: skip it
