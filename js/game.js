@@ -40,6 +40,41 @@ class Sky {
   }
 }
 
+// distant mountain ranges: three ridgelines ringing the horizon, riding with the camera like the sky (always far, never reachable)
+class Mountains {
+  constructor(scene) {
+    this.u = { hor: { value: new THREE.Color() }, day: { value: 1 }, night: { value: 0 } };
+    this.group = new THREE.Group(); this.group.renderOrder = -9; scene.add(this.group);
+    let seed = 20261128; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // 1D value noise around the ring (wraps), ridged for sharp peaks
+    const noise = (n) => { const t = []; for (let i = 0; i < n; i++) t.push(rnd()); return x => { const i = Math.floor(x), f = x - i, a = t[((i % n) + n) % n], b = t[(((i + 1) % n) + n) % n], s = f * f * (3 - 2 * f); return a + (b - a) * s; }; };
+    const LAYERS = [{ r: 820, lo: 16, hi: 78, oct: 34, layer: 0 }, { r: 880, lo: 36, hi: 120, oct: 22, layer: 0.5 }, { r: 940, lo: 58, hi: 175, oct: 14, layer: 1 }];   // inside ~1 km: geometry past that never showed
+    for (const L of LAYERS) {
+      const N = 360, n1 = noise(L.oct), n2 = noise(L.oct * 3), n3 = noise(L.oct * 7), H = [];
+      for (let i = 0; i <= N; i++) { const x = i / N; const ridge = 1 - Math.abs(n1(x * L.oct) * 2 - 1); const v = 0.55 * ridge * ridge + 0.3 * n2(x * L.oct * 3) + 0.15 * n3(x * L.oct * 7); H.push(L.lo + (L.hi - L.lo) * v); }
+      const pos = [], k = [], sh = [], idx = [];
+      for (let i = 0; i <= N; i++) {
+        const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), h = H[i], slope = (H[Math.min(N, i + 1)] - H[Math.max(0, i - 1)]) / (2 * L.r * Math.PI * 2 / N);
+        pos.push(c * L.r, -180, s * L.r, c * L.r, h, s * L.r); k.push(0, 1); const shade = 0.78 + 0.3 * Math.max(-1, Math.min(1, slope * 2.2)); sh.push(shade, shade);
+        if (i < N) { const b = i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); g.setAttribute('sh', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx);
+      const m = new THREE.ShaderMaterial({ uniforms: Object.assign({ layer: { value: L.layer }, hmax: { value: L.hi } }, this.u), side: THREE.DoubleSide, depthWrite: true,
+        vertexShader: 'attribute float k; attribute float sh; varying float vK; varying float vSh; varying float vY; void main(){ vK=k; vSh=sh; vY=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax; varying float vK; varying float vSh; varying float vY;
+          void main(){ float t = clamp(vY / hmax, 0.0, 1.0);
+            vec3 rock = mix(vec3(0.20, 0.25, 0.30), vec3(0.055, 0.035, 0.10), night) * vSh;
+            vec3 c = mix(rock, hor, 0.28 + 0.42 * layer);                                   // farther ranges sink into the haze
+            float snow = smoothstep(0.62, 0.86, t) * (0.35 + 0.65 * layer) * (1.0 - night * 0.75);
+            c = mix(c, mix(vec3(0.93, 0.95, 1.0), hor, 0.35 + 0.25 * layer) * (0.7 + 0.3 * vSh), snow);
+            c = mix(hor * 0.92, c, smoothstep(-20.0, hmax * 0.45, vY));                       // base dissolves into the fog colour
+            gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0); }` });
+      const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -9; this.group.add(mesh);
+    }
+  }
+  follow(p) { this.group.position.set(p.x, 0, p.z); }
+}
+
 // ---------------- global game object ----------------
 const G = DH.G = {
   save: loadSave(), mode: 'title', paused: false, time: 0, timeScale: 1, targetScale: 1, hour: 19.3, rain: 0, rainTarget: 0, auto: true,
@@ -56,7 +91,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); renderer.o
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = G.scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x201040, 60, 1000);
 const camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.3, 2500); camera.position.set(0, 5, -10);
-const sky = G.sky = new Sky(scene);
+const sky = G.sky = new Sky(scene); const mountains = G.mountains = new Mountains(scene);
 const hemi = G.hemi = new THREE.HemisphereLight(0x9fb8ff, 0x30203a, 0.6); scene.add(hemi);
 const sun = G.sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera; sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 10; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
@@ -104,6 +139,7 @@ G.applyTime = function () {
   const gray = _c2.setRGB(0.36, 0.38, 0.46).multiplyScalar(0.35 + 0.65 * day);
   hor.lerp(gray, rain * 0.75); top.lerp(gray, rain * 0.85);
   sky.u.hor.value.copy(hor); sky.u.top.value.copy(top); sky.u.night.value = G.night * (1 - rain * 0.9);
+  mountains.u.hor.value.copy(hor); mountains.u.day.value = day; mountains.u.night.value = G.night;
   const sd = new THREE.Vector3(ca * 0.8, sa, 0.45).normalize(); sky.u.sunDir.value.copy(sd);
   sky.u.sunCol.value.setRGB(1, 0.7 - 0.2 * dusk, 0.45).multiplyScalar(day > 0.02 ? 1 - rain : 0);
   const moon = sa < -0.04;
@@ -561,7 +597,7 @@ function frame(now) {
   // headlights
   const on = G.headlightsOn, sy = Math.sin(rs.yaw), cy = Math.cos(rs.yaw);
   for (let i = 0; i < 2; i++) { const h = head[i], sx = i ? -0.6 : 0.6; h.intensity = on ? 1.5 : 0; h.position.set(rs.x + sy * 2 + cy * sx, rs.y + 0.8, rs.z + cy * 2 - sy * sx); h.target.position.set(rs.x + sy * 30 + cy * sx, rs.y, rs.z + cy * 30 - sy * sx); }
-  sky.mesh.position.copy(camera.position);
+  sky.mesh.position.copy(camera.position); mountains.follow(camera.position);
   const fs = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   smoke.update(G.paused ? 0 : rdt, fs); sparks.update(G.paused ? 0 : rdt, fs);
   const P = G.player, pdt = G.paused ? 0 : rdt;
@@ -623,7 +659,7 @@ function renderTitle(dt) {
     tc.wheels.forEach(w => { w.spin.rotation.x = -TT.wheel; if (w.front) w.pivot.rotation.y = TT.st; }); tc.shell.rotation.z = -TT.st * 0.06; tc.shell.position.y = Math.sin(G.time * 9) * 0.005; tc.setHeadlights(true); tc.setBrake(false); }
   const ang = TT.yaw + Math.PI + 0.75 + Math.sin(G.time * 0.13) * 0.55 + TT.sx * 0.6, r = lerp(60, 10.5, ease) - TT.leave * 4, h = lerp(80, 2.8, ease) - TT.sy * 1.4 + Math.sin(G.time * 0.17) * 0.6;
   camera.position.set(_lp.x + Math.sin(ang) * r, gy + Math.max(0.6, h), _lp.z + Math.cos(ang) * r); camera.lookAt(_lp.x, gy + 1.6, _lp.z);
-  G.hour = 21.2; G.focus = G.focus || new THREE.Vector3(); G.focus.set(_lp.x, gy, _lp.z); G.applyTime(); sky.mesh.position.copy(camera.position); sky.u.uTime.value = G.time;
+  G.hour = 21.2; G.focus = G.focus || new THREE.Vector3(); G.focus.set(_lp.x, gy, _lp.z); G.applyTime(); sky.mesh.position.copy(camera.position); mountains.follow(camera.position); sky.u.uTime.value = G.time;
   for (let i = 0; i < 2; i++) { const hl = head[i], sx = i ? -0.6 : 0.6, sy = Math.sin(yaw), cy = Math.cos(yaw); hl.intensity = 1.5; hl.position.set(_lp.x + sy * 2 + cy * sx, gy + 0.8, _lp.z + cy * 2 - sy * sx); hl.target.position.set(_lp.x + sy * 30 + cy * sx, gy, _lp.z + cy * 30 - sy * sx); }
   if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
   const fs = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
