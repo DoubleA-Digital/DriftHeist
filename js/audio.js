@@ -98,6 +98,41 @@ const A = DH.audio = {
       w.boost = 0; w.thr = 0; w.id = null; this.eng.out.gain.value = 0;
     }).catch(() => {});
   },
+  // ---- recorded engines (Freesound, see assets/audio/README.md): an idle loop and a high-rev loop per engine family, both
+  // pitched so their firing frequency matches the car's, equal-power crossfaded by rpm. Cars without a set use the synth alone.
+  SAMPLE_SETS: { v12: { idle: ['v12_idle', 144], high: ['v12_high', 655] }, v8: { idle: ['v8_idle', 71], high: ['v8_high', 437] }, i6: { idle: ['i6_idle', 69], high: ['i6_high', 270] } },
+  CAR_SAMPLES: { furia: 'v12', velox: 'v8', aero: 'v8', bulldog: 'i6', vireo: 'i6', rhino: 'i6' },
+  _sets: {},
+  loadSampleSet(name) {
+    if (this._sets[name]) return this._sets[name];
+    const c = this.ctx, S = this.SAMPLE_SETS[name];
+    const one = ([file, f]) => fetch('assets/audio/engines/loops/' + file + '.mp3').then(r => r.arrayBuffer()).then(ab => c.decodeAudioData(ab)).then(b => ({ buf: this.makeLoop(b), f }));
+    return (this._sets[name] = Promise.all([one(S.idle), one(S.high)]).then(([idle, high]) => ({ idle, high })).catch(() => null));
+  },
+  // seamless loop: crossfade the tail back over the head, then normalise loudness so every set sits at the same level
+  makeLoop(b, xf = 0.07) {
+    const c = this.ctx, src = b.getChannelData(0), X = Math.floor(xf * b.sampleRate), L = src.length - X, out = c.createBuffer(1, L, b.sampleRate), d = out.getChannelData(0);
+    for (let i = 0; i < L; i++) d[i] = src[i];
+    for (let i = 0; i < X; i++) { const k = i / X; d[i] = src[i] * Math.sin(k * Math.PI / 2) + src[L + i] * Math.cos(k * Math.PI / 2); }
+    let e = 0; for (let i = 0; i < L; i++) e += d[i] * d[i]; const g = 0.2 / Math.max(1e-4, Math.sqrt(e / L)); for (let i = 0; i < L; i++) d[i] *= g;
+    return out;
+  },
+  useSamplesFor(spec) {
+    const name = this.CAR_SAMPLES[spec.id], cur = this.smp;
+    if (cur && cur.name === name) return;
+    if (cur) { const t = this.ctx.currentTime; cur.out.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { cur.si.stop(); cur.sh.stop(); } catch (e) {} }, 400); this.smp = null; }
+    if (!name) return;
+    const token = this._smpTok = (this._smpTok || 0) + 1;
+    this.loadSampleSet(name).then(set => {
+      if (!set || token !== this._smpTok) return;
+      const c = this.ctx, s = { name, set };
+      const mk = L => { const n = c.createBufferSource(); n.buffer = L.buf; n.loop = true; const g = c.createGain(); g.gain.value = 0; n.connect(g); n.start(c.currentTime, Math.random() * L.buf.duration * 0.5); return [n, g]; };
+      [s.si, s.gi] = mk(set.idle); [s.sh, s.gh] = mk(set.high);
+      s.lp = c.createBiquadFilter(); s.lp.type = 'lowpass'; s.lp.Q.value = 0.6; s.out = c.createGain(); s.out.gain.value = 0;
+      s.gi.connect(s.lp); s.gh.connect(s.lp); s.lp.connect(s.out); s.out.connect(this.sfx);
+      this.smp = s;
+    });
+  },
   buildLoops() {
     const c = this.ctx, mk = (type, f, q) => { const n = this.noise(), fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; const g = c.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(g); g.connect(this.sfx); n.start(); return { n, fl, g }; };
     this.squeal = mk('bandpass', 1800, 6); this.gravel = mk('lowpass', 700, 0.7); this.wind = mk('lowpass', 500, 0.5);
@@ -121,10 +156,19 @@ const A = DH.audio = {
     e.lfo.frequency.setTargetAtTime(Math.max(6, fire * 0.25), t, 0.05); e.lfoG.gain.setTargetAtTime(sd.rough * 0.025, t, 0.1);
     const engOn = (st.engineOn === false ? 0 : 1) * (st.engineVol == null ? 1 : st.engineVol), w = this.weng;
     if (w) {
-      if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); }
+      if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); this.useSamplesFor(st.spec); }
       w.node.parameters.get('rpm').setTargetAtTime(Math.max(300, st.rpm), t, 0.03); w.node.parameters.get('throttle').setTargetAtTime(th, t, 0.04);
       w.lp.frequency.setTargetAtTime(500 + th * 2600 + rf * 2400 * sd.tone, t, 0.06);   // exhaust opens up under load
-      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn, t, 0.05);
+      // recorded layers on top when this car has a set; the synth then just adds pulse detail and the overrun pops underneath
+      const smp = this.smp;
+      if (smp) {
+        const fT = Math.max(15, st.rpm) * sd.cyl / 120, I = smp.set.idle, H = smp.set.high, x = clamp((fT - I.f) / (H.f - I.f), 0, 1);
+        smp.si.playbackRate.setTargetAtTime(clamp(fT / I.f, 0.45, 2.4), t, 0.03); smp.sh.playbackRate.setTargetAtTime(clamp(fT / H.f, 0.45, 2.4), t, 0.03);
+        smp.gi.gain.setTargetAtTime(Math.cos(x * Math.PI / 2), t, 0.05); smp.gh.gain.setTargetAtTime(Math.sin(x * Math.PI / 2), t, 0.05);
+        smp.lp.frequency.setTargetAtTime((900 + th * 6500 + rf * 3000) * (0.75 + 0.25 * sd.tone), t, 0.06);   // off-throttle sounds muffled, on-throttle opens up
+        smp.out.gain.setTargetAtTime((0.2 + th * 0.16 + rf * 0.06) * engOn, t, 0.05);
+      }
+      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (smp ? 0.3 : 1), t, 0.05);
       // lifting off hard at high revs: crackle and pop on the overrun
       if (w.thr > 0.6 && th < 0.15 && rf > 0.5) w.node.port.postMessage({ pop: 0.5 + rf * 0.5 });
       // turbo: spool whistle rises with boost; dump valve hiss on a big lift

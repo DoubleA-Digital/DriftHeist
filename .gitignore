@@ -20,3 +20,6 @@ assets/props/scanned_plants_and_grass_free_download/scene.gltf
 assets/props/scanned_plants_and_grass_free_download/scene.bin
 assets/props/scanned_plants_and_grass_free_download/textures/
 .DS_Store
+
+# full engine recordings; only the cut loops ship
+assets/audio/engines/*.mp3
