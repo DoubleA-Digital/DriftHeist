@@ -236,6 +236,23 @@ function loadAll() {
   }
 }
 
+// the tyre's axle direction from its vertices (smallest-variance principal axis of a ring); returns a rotation that lays it
+// along x, or null when it already is
+function axleFix(m, inv) {
+  const P = m.geometry.attributes.position, M = new THREE.Matrix4().copy(inv).multiply(m.matrixWorld), v = new THREE.Vector3(), step = Math.max(1, Math.floor(P.count / 3000));
+  const pts = []; const c = new THREE.Vector3();
+  for (let i = 0; i < P.count; i += step) { v.fromBufferAttribute(P, i).applyMatrix4(M); pts.push(v.clone()); c.add(v); }
+  if (pts.length < 30) return null; c.divideScalar(pts.length);
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of pts) { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += d[a] * d[b]; }
+  const tr = C[0][0] + C[1][1] + C[2][2]; let ax = [1, 0.01, 0.01];
+  for (let it = 0; it < 120; it++) { const w = [0, 0, 0]; for (let a = 0; a < 3; a++) { w[a] = tr * ax[a]; for (let b = 0; b < 3; b++) w[a] -= C[a][b] * ax[b]; } const l = Math.hypot(w[0], w[1], w[2]) || 1; ax = w.map(x => x / l); }
+  const axis = new THREE.Vector3(ax[0], ax[1], ax[2]); if (axis.x < 0) axis.negate();
+  if (axis.x > 0.9996) return null;   // under ~1.6 deg: already straight
+  const q = new THREE.Quaternion().setFromUnitVectors(axis, new THREE.Vector3(1, 0, 0));
+  return new THREE.Matrix4().makeRotationFromQuaternion(q);
+}
+
 // split a mesh that fuses a tyre with nearby bodywork: triangles within the tyre radius of the axle become their own spinning mesh
 const _split = new Map();
 function splitTyre(m, inv, c, R) {
@@ -315,7 +332,7 @@ DH.buildModelCar = function (spec, cfg, base) {
       for (const o of nodes) o.traverse(m => { if (m.isMesh && !meshes.includes(m)) meshes.push(m); });
       const info = meshes.map(m => { const b = new THREE.Box3().setFromObject(m); b.min.applyMatrix4(inv); b.max.applyMatrix4(inv); const bb = new THREE.Box3().setFromPoints([b.min, b.max]), sz = bb.getSize(new THREE.Vector3()); return { m, c: bb.getCenter(new THREE.Vector3()), sz, d: Math.max(sz.y, sz.z), round: Math.abs(sz.y - sz.z) < 0.16 * Math.max(sz.y, sz.z, 1e-3) }; });
       const tyre = info.filter(i => i.round).sort((a, b) => b.d - a.d)[0] || info.slice().sort((a, b) => b.d - a.d)[0];
-      if (tyre) corners.push({ k, info, c: tyre.c.clone(), d: tyre.d });
+      if (tyre) corners.push({ k, info, c: tyre.c.clone(), d: tyre.d, tyreMesh: tyre.round && tyre.d < 1.5 ? tyre.m : null });
     }
     // a corner whose "tyre" is far bigger than the others swallowed some bodywork: take its height from the other wheels and
     // its fore-aft position from the wheel across the same axle
@@ -326,14 +343,17 @@ DH.buildModelCar = function (spec, cfg, base) {
       if (mate) q.c.z = mate.c.z; else { const other = good.filter(o => o.k[1] !== q.k[1]); if (other.length) q.c.z = other.reduce((a, o) => a + o.c.z, 0) / other.length + (q.k[1] === 'P' ? 1 : -1) * spec.L; }
       q.d = dMed;
     }
-    for (const { k, info, c, d } of corners) {
+    for (const { k, info, c, d, tyreMesh } of corners) {
       const R = d / 2, pivot = new THREE.Group(), spin = new THREE.Group(); pivot.position.copy(c); pivot.add(spin); root3.add(pivot);
+      // some models bake a steering angle or camber into the wheels (the GT-R's fronts sit at 30 deg): spinning those about the car's
+      // x axis makes them wobble. Measure the tyre's real axle and turn the whole wheel straight; the game does the steering.
+      const straighten = tyreMesh ? axleFix(tyreMesh, inv) : null;
       for (const i of info) {
         const off = Math.hypot(i.c.y - c.y, i.c.z - c.z), name = (i.m.name || '') + ' ' + [].concat(i.m.material).map(x => x.name || '').join(' ');
         if (off > 0.3 * R && i.d < 2.1 * R) continue;                                  // well off the axle: bodywork, stays on the car
-        if (i.d > 2.1 * R) { const part = splitTyre(i.m, inv, c, R); if (part) spin.add(part); continue; }   // tyre merged with bodywork: cut it out
+        if (i.d > 2.1 * R) { const part = splitTyre(i.m, inv, c, R); if (part) { if (straighten) part.applyMatrix4(straighten); spin.add(part); } continue; }   // tyre merged with bodywork: cut it out
         const steerOnly = /calip|caliper|bremssattel/i.test(name) || (!i.round && off > 0.08 * R);   // callipers/brackets steer but don't roll
-        m4.copy(inv).multiply(i.m.matrixWorld); m4.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+        m4.copy(inv).multiply(i.m.matrixWorld); m4.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); if (straighten) m4.premultiply(straighten);
         i.m.parent.remove(i.m); m4.decompose(i.m.position, i.m.quaternion, i.m.scale); (steerOnly ? pivot : spin).add(i.m);
       }
       wheels.push({ pivot, spin, front: k[1] === 'P', side: k[0] === 'R' ? 1 : -1, baseY: c.y });
