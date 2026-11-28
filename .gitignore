@@ -1,0 +1,22 @@
+# full-detail source models stay local; the game loads the compressed web/lod exports (see tools/*.py)
+assets/cars/*/scene.gltf
+assets/cars/*/scene.bin
+assets/cars/*/textures/
+assets/cars/*/lod.glb
+assets/cars/ferrari_lod.glb
+assets/cars/ferrari.glb
+assets/props/maple_tree/
+assets/props/street_light/scene.gltf
+assets/props/street_light/scene.bin
+assets/props/street_light/textures/
+assets/props/street_light/lod.glb
+assets/props/grass/scene.gltf
+assets/props/grass/scene.bin
+assets/props/grass/textures/
+assets/props/pine_tree/scene.gltf
+assets/props/pine_tree/scene.bin
+assets/props/pine_tree/textures/
+assets/props/scanned_plants_and_grass_free_download/scene.gltf
+assets/props/scanned_plants_and_grass_free_download/scene.bin
+assets/props/scanned_plants_and_grass_free_download/textures/
+.DS_Store

@@ -1,0 +1,11 @@
+Model Information:
+* title:	2027 BMW M3 CS Handschalter
+* source:	https://sketchfab.com/3d-models/2027-bmw-m3-cs-handschalter-0a5cef59cba44277b1760b6281e61833
+* author:	BMW'S Lost Proxy (https://sketchfab.com/Bmws_Lost_Proxy)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "2027 BMW M3 CS Handschalter" (https://sketchfab.com/3d-models/2027-bmw-m3-cs-handschalter-0a5cef59cba44277b1760b6281e61833) by BMW'S Lost Proxy (https://sketchfab.com/Bmws_Lost_Proxy) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Street Objects Pack 2 [Revamped]
+* source:	https://sketchfab.com/3d-models/street-objects-pack-2-revamped-74affd91b7a547b7918f3a0724919eac
+* author:	Paul Cheeseburger (https://sketchfab.com/vasyapupkincr)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Street Objects Pack 2 [Revamped]" (https://sketchfab.com/3d-models/street-objects-pack-2-revamped-74affd91b7a547b7918f3a0724919eac) by Paul Cheeseburger (https://sketchfab.com/vasyapupkincr) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
