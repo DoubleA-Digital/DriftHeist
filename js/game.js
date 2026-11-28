@@ -211,7 +211,11 @@ function togglePause() {
 // radio, photo mode, time of day
 function radioNext() { A.init(); const st = A.setStation(A.station + 1); G.save.set.radio = A.station; const r = $('radio'); r.querySelector('b').textContent = st.name; r.querySelector('small').textContent = st.stream ? '♪ streaming' : st.tag ? '♪ ' + st.tag : 'Q to tune in'; restartAnim(r, 'show'); }
 function photoMode(on) { G.photo = on; document.body.classList.toggle('photo', on); G.toast(on ? 'PHOTO MODE · H to exit · keep driving!' : 'PHOTO MODE OFF', 1300); }
-const TIMES = [[7.2, 'SUNRISE'], [12.5, 'MIDDAY'], [18.3, 'GOLDEN HOUR'], [21.5, 'NIGHT'], [1.5, 'MIDNIGHT']]; let timeIdx = -1;
+// no daytime: the clock lives between sunset and the dark before dawn (17.7 -> 29 = 5am), and ping-pongs inside that window
+const DUSK = 17.7, LATE = 29.0;
+const unwrapHour = h => (h < 12 ? h + 24 : h);
+G.clampHour = h => { const u = unwrapHour(((h % 24) + 24) % 24); return (u < DUSK ? (u < 14.5 ? LATE : DUSK) : Math.min(u, LATE)) % 24; };
+const TIMES = [[17.8, 'SUNSET'], [18.4, 'GOLDEN HOUR'], [19.6, 'DUSK'], [21.5, 'NIGHT'], [1.5, 'MIDNIGHT']]; let timeIdx = -1;
 function cycleTime() { timeIdx = (timeIdx + 1) % TIMES.length; G.auto = false; G.hour = TIMES[timeIdx][0]; G.toast('🕒  ' + TIMES[timeIdx][1], 1200); envT = 0; }
 G.radioNext = radioNext;
 function toggleMap() { G.mapOpen = !G.mapOpen; $('bigmap').classList.toggle('on', G.mapOpen); G.paused = G.mapOpen; if (G.mapOpen && G.world.drawBig) G.world.drawBig($('bigc').getContext('2d'), G); }
@@ -507,8 +511,8 @@ function buildTuneUI() {
     const inp = r.children[1], val = r.children[2]; inp.oninput = () => { DH.tune[k] = +inp.value; val.textContent = (+inp.value).toFixed(2); inp.blur(); };
     r.dataset.k = k; rows.appendChild(r);
   }
-  const extra = document.createElement('div'); extra.className = 'row'; extra.innerHTML = '<span>Time of day</span><input type="range" min="0" max="24" step="0.1" value="' + G.hour + '"><span class="val">' + G.hour.toFixed(1) + '</span>';
-  extra.children[1].oninput = e => { G.hour = +e.target.value; G.auto = false; extra.children[2].textContent = G.hour.toFixed(1); e.target.blur(); }; rows.appendChild(extra);
+  const extra = document.createElement('div'); extra.className = 'row'; extra.innerHTML = '<span>Time of day</span><input type="range" min="' + DUSK + '" max="' + LATE + '" step="0.1" value="' + unwrapHour(G.hour) + '"><span class="val">' + G.hour.toFixed(1) + '</span>';
+  extra.children[1].oninput = e => { G.hour = (+e.target.value) % 24; G.auto = false; extra.children[2].textContent = G.hour.toFixed(1); e.target.blur(); }; rows.appendChild(extra);
   const ex2 = document.createElement('div'); ex2.className = 'row'; ex2.innerHTML = '<span>Rain</span><input type="range" min="0" max="1" step="0.05" value="0"><span class="val">0</span>';
   ex2.children[1].oninput = e => { G.rain = G.rainTarget = +e.target.value; G.auto = false; ex2.children[2].textContent = (+e.target.value).toFixed(2); e.target.blur(); }; rows.appendChild(ex2);
   const cb = $('carBtns'); cb.innerHTML = '';
@@ -574,7 +578,8 @@ function frame(now) {
     while (acc >= STEP && n < 14) { simStep(STEP); acc -= STEP; n++; } if (n >= 14) acc = 0;
     // weather / time
     if (G.auto && G.mode === 'city') {
-      G.hour = (G.hour + rdt / 30) % 24; G.weatherT = (G.weatherT || 40) - rdt;
+      { let u = unwrapHour(G.hour) + (G.hourDir || 1) * rdt / 30; if (u >= LATE) { u = LATE; G.hourDir = -1; } else if (u <= DUSK) { u = DUSK; G.hourDir = 1; } G.hour = u % 24; }
+      G.weatherT = (G.weatherT || 40) - rdt;
       if (G.weatherT < 0) { G.rainTarget = Math.random() < 0.45 ? 0.35 + Math.random() * 0.65 : 0; G.weatherT = 60 + Math.random() * 110; }
       G.rain += clamp(G.rainTarget - G.rain, -0.03 * rdt, 0.03 * rdt);
     }
@@ -708,7 +713,7 @@ G.startCity = function () {
   begin(); $('title').classList.remove('on');
   const ld = $('fade'); ld.style.opacity = 1; $('hud').classList.add('on');
   setTimeout(() => {
-    G.mode = 'city'; G.hour = G.save.t || 19.3; G.auto = true; G.world = G.titleWorld || DH.buildCity(G); G.titleWorld = null; const w = G.world; G.trails.clear();
+    G.mode = 'city'; G.hour = G.clampHour(G.save.t || 19.3); G.auto = true; G.world = G.titleWorld || DH.buildCity(G); G.titleWorld = null; const w = G.world; G.trails.clear();
     G.spawnPlayer(G.save.car in CARS && G.save.cars[G.save.car] ? G.save.car : 'bulldog', w.home.x, w.home.z, w.home.yaw);
     buildTuneUI(); if (w.afterSpawn) w.afterSpawn(G);
     // radio v2 inserted the Don Toliver station at 1 and made it the default; move old saves onto it once
