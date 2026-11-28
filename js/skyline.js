@@ -27,11 +27,11 @@ function load() {
         if (!o.isMesh) return;
         const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.translate(-c.x, -bb.min.y, -c.z);
         const m = o.material; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) m[k].anisotropy = 8;
-        m.envMapIntensity = 0.8;
+        m.color.multiplyScalar(0.78); m.envMapIntensity = 0.4; m.metalness = Math.min(m.metalness, 0.25); m.roughness = Math.max(m.roughness, 0.55);   // metal facades mirrored the purple night sky as flat pink
         // these two read their detail maps from UV sets r128 can't use; without them the maps would be misaligned
         if (/^(night_Abandoned_warehouse_Facade|concrete4\.005)$/.test(m.name)) { m.normalMap = m.roughnessMap = m.metalnessMap = null; m.roughness = 0.8; m.metalness = 0.1; m.needsUpdate = true; }
         // the night facade is a lit-window texture: let it glow after dark
-        if (/night/i.test(m.name) && m.map) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0; m.userData.nightGlow = true; }
+        if (/night/i.test(m.name) && m.map) { m.emissive = new THREE.Color(0x6e6a62); m.emissiveMap = m.map; m.emissiveIntensity = 0; m.userData.nightGlow = true; }
         parts.push({ g, m });
       });
       tpls.push({ name: b.name, w: size.x, h: size.y, d: size.z, parts });
@@ -91,10 +91,18 @@ DH.skylinePopulate = function (world, G) {
       if (part.m.userData.nightGlow && !world.wallMats.includes(part.m)) world.wallMats.push(part.m);
     }
     // a concrete plaza under each one, so they sit on paving rather than straight on the grass
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x8e9095, roughness: 0.92 }), pads = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), padMat, place.length), pb = new THREE.Box3();
+    const pc = document.createElement('canvas'); pc.width = pc.height = 256; const pg = pc.getContext('2d'); pg.fillStyle = '#86847f'; pg.fillRect(0, 0, 256, 256);
+    let ps = 5; const pr = () => (ps = (ps * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 5000; i++) { const g = 105 + pr() * 50 | 0; pg.fillStyle = `rgba(${g},${g - 1},${g - 4},0.45)`; pg.fillRect(pr() * 256, pr() * 256, 2, 2); }
+    pg.strokeStyle = 'rgba(55,54,50,0.55)'; pg.lineWidth = 2; for (let k = 0; k <= 256; k += 128) { pg.beginPath(); pg.moveTo(k, 0); pg.lineTo(k, 256); pg.moveTo(0, k); pg.lineTo(256, k); pg.stroke(); }
+    const padTex = new THREE.CanvasTexture(pc); padTex.wrapS = padTex.wrapT = THREE.RepeatWrapping; padTex.encoding = THREE.sRGBEncoding; padTex.anisotropy = 8;
+    const padMat = new THREE.MeshStandardMaterial({ map: padTex, roughness: 0.9, envMapIntensity: 0.3 });
+    padMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\nvUv = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xz / 6.0;\n#endif'); };   // 3 m slabs in world space
+    world.padRects = place.map(p => ({ x0: p.x0 - 5, x1: p.x1 + 5, z0: p.z0 - 5, z1: p.z1 + 5 }));
+    const pads = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), padMat, place.length), pb = new THREE.Box3();
     place.forEach((p, k) => { const e = 5; M.makeTranslation((p.x0 + p.x1) / 2, p.y - 0.12, (p.z0 + p.z1) / 2).scale(v.set(p.x1 - p.x0 + e * 2, 1.0, p.z1 - p.z0 + e * 2)); pads.setMatrixAt(k, M); pb.expandByPoint(v.set(p.x0 - e, p.y, p.z0 - e)).expandByPoint(v.set(p.x1 + e, p.y + 1, p.z1 + e)); });
     pads.geometry.boundingSphere = pb.getBoundingSphere(new THREE.Sphere()); pads.frustumCulled = true; pads.receiveShadow = true; world.group.add(pads);
-    world.extraBuildings = place.length;
+    world.extraBuildings = place.length; DH.G && DH.G.renderer && DH.G.renderer.compile(DH.G.scene, DH.G.camera);   // compile shaders now, not the first time each prop scrolls into view (hitch)
   }).catch(e => console.warn('extra buildings failed to load', e));
 };
 })(window);

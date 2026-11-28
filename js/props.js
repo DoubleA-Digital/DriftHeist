@@ -130,6 +130,7 @@ DH.propsPopulate = function (world, G) {
       for (let k = 0; k < 9; k++) {
         const x = (ci + hash(key * 9 + k)) * CELL, z = (cj + hash(key * 9 + k + 0.37)) * CELL;
         const park = (world.parkBlocks || []).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+        if ((world.padRects || []).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue;   // no weeds through the plazas
         if ((!park && world.surfaceAt(x, z) !== 'grass') || z < -950 || world.solidAt(x, z)) continue;
         const r = hash(key * 3 + k * 7.1); const clump = r < 0.12, type = clump ? Math.floor(hash(k + key) * T.clumps.length) : Math.floor(r * 997 % T.plants.length);
         it.push({ x, z, y: world.groundAt(x, z), clump, type, yaw: hash(key + k * 1.7) * 6.28, s: 0.7 + hash(key * 1.3 + k) * 0.7 });
@@ -137,7 +138,10 @@ DH.propsPopulate = function (world, G) {
       if (cellCache.size > 4000) cellCache.clear(); cellCache.set(key, it); return it;
     };
     let lastCover = null, t = 0;
+    // recycled matrices: this runs a few times a second over thousands of props, so no per-call allocation (GC hitches)
+    const mpool = []; let mi = 0; const mat = (x, y, z, yaw, s) => { const m = mpool[mi] || (mpool[mi] = new THREE.Matrix4()); mi++; return m.makeRotationY(yaw).scale(sc.set(s, s, s)).setPosition(x, y, z); };
     const update = cam => {
+      mi = 0;
       const cx = cam.x, cz = cam.z;
       for (const kind in SPEC) {
         const S = SPEC[kind], near = [];
@@ -147,7 +151,7 @@ DH.propsPopulate = function (world, G) {
         for (const e of lists[kind]) {
           const w = want.has(e);
           if (w !== e.on) { e.on = w; for (const m of e.members) setMember(m, w ? ZERO : m.mm); }
-          if (w) { const s = S.h(e); out.push(new THREE.Matrix4().makeRotationY(e.yaw).scale(sc.set(s, s, s)).setPosition(e.x, e.y - 0.05, e.z)); }
+          if (w) { const s = S.h(e); out.push(mat(e.x, e.y - 0.05, e.z, e.yaw, s)); }
         }
         pools[kind].set(out);
       }
@@ -156,13 +160,13 @@ DH.propsPopulate = function (world, G) {
         const i0 = Math.floor((cx - RC) / CELL), i1 = Math.floor((cx + RC) / CELL), j0 = Math.floor((cz - RC) / CELL), j1 = Math.floor((cz + RC) / CELL);
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const p of cellItems(i, j)) {
           const d = Math.hypot(p.x - cx, p.z - cz); if (d > RC || (p.clump && d > 38)) continue;
-          outs[p.clump ? np + p.type : p.type].push(new THREE.Matrix4().makeRotationY(p.yaw).scale(sc.set(p.s, p.s, p.s)).setPosition(p.x, p.y - 0.03, p.z));
+          outs[p.clump ? np + p.type : p.type].push(mat(p.x, p.y - 0.03, p.z, p.yaw, p.s));
         }
         coverPools.forEach((pl, k) => pl.set(outs[k]));
       }
       for (const o of touched) o.instanceMatrix.needsUpdate = true; touched.clear();
     };
-    world.props = { update, pools, lists };
+    world.props = { update, pools, lists }; DH.G && DH.G.renderer && DH.G.renderer.compile(DH.G.scene, DH.G.camera);   // compile shaders now, not the first time each prop scrolls into view (hitch)
     world.propsTick = (dt, cam) => { t -= dt; if (t <= 0) { t = 0.35; update(cam); } };
   }).catch(e => console.warn('detail props failed to load', e));
 };

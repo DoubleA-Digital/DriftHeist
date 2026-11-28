@@ -43,7 +43,7 @@ class Sky {
 // distant mountain ranges: three ridgelines ringing the horizon, riding with the camera like the sky (always far, never reachable)
 class Mountains {
   constructor(scene) {
-    this.u = { hor: { value: new THREE.Color() }, day: { value: 1 }, night: { value: 0 } };
+    this.u = { hor: { value: new THREE.Color() }, day: { value: 1 }, night: { value: 0 }, fogMul: { value: 0.92 } };
     this.group = new THREE.Group(); this.group.renderOrder = -9; scene.add(this.group);
     let seed = 20261128; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     // 1D value noise around the ring (wraps), ridged for sharp peaks
@@ -61,13 +61,13 @@ class Mountains {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); g.setAttribute('sh', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx);
       const m = new THREE.ShaderMaterial({ uniforms: Object.assign({ layer: { value: L.layer }, hmax: { value: L.hi } }, this.u), side: THREE.DoubleSide, depthWrite: true,
         vertexShader: 'attribute float k; attribute float sh; varying float vK; varying float vSh; varying float vY; void main(){ vK=k; vSh=sh; vY=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax; varying float vK; varying float vSh; varying float vY;
+        fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax, fogMul; varying float vK; varying float vSh; varying float vY;
           void main(){ float t = clamp(vY / hmax, 0.0, 1.0);
             vec3 rock = mix(vec3(0.20, 0.25, 0.30), vec3(0.055, 0.035, 0.10), night) * vSh;
             vec3 c = mix(rock, hor, 0.28 + 0.42 * layer);                                   // farther ranges sink into the haze
             float snow = smoothstep(0.62, 0.86, t) * (0.35 + 0.65 * layer) * (1.0 - night * 0.75);
             c = mix(c, mix(vec3(0.93, 0.95, 1.0), hor, 0.35 + 0.25 * layer) * (0.7 + 0.3 * vSh), snow);
-            c = mix(hor * 0.92, c, smoothstep(-20.0, hmax * 0.45, vY));                       // base dissolves into the fog colour
+            c = mix(hor * fogMul, c, smoothstep(-20.0, hmax * 0.45, vY));                       // base dissolves into the fog colour
             gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -9; this.group.add(mesh);
     }
@@ -146,7 +146,7 @@ G.applyTime = function () {
   sun.position.copy(G.focus ? G.focus : new THREE.Vector3()).addScaledVector(moon ? sd.clone().negate() : sd, 160); sun.target.position.copy(G.focus || new THREE.Vector3());
   if (moon) { sun.color.setRGB(0.5, 0.6, 1.0); sun.intensity = 0.38 * G.night; } else { sun.color.setRGB(1, 0.96 - 0.3 * dusk, 0.88 - 0.4 * dusk); sun.intensity = (0.1 + 0.95 * day) * (1 - 0.55 * rain); }
   hemi.color.copy(top).lerp(_c2.setRGB(0.6, 0.7, 1), 0.4); hemi.groundColor.setRGB(0.18, 0.14, 0.22); hemi.intensity = 0.26 + 0.14 * day + 0.08 * dusk;
-  scene.fog.color.copy(hor).multiplyScalar(0.92); scene.fog.near = 50 - rain * 25; scene.fog.far = (G.night > 0.5 ? 750 : 1100) * (1 - 0.5 * rain);
+  const fogMul = 0.92 - 0.5 * G.night; scene.fog.color.copy(hor).multiplyScalar(fogMul); mountains.u.fogMul.value = fogMul;   // night haze is darker than the horizon glow, so far buildings read as silhouettes scene.fog.near = 50 - rain * 25; scene.fog.far = (G.night > 0.5 ? 750 : 1100) * (1 - 0.5 * rain);
   sun.castShadow = G.save.set.shadow && sun.intensity > 0.25 && !G.noShadow;
   const hl = G.night > 0.35 || rain > 0.5; G.headlightsOn = hl;
 };
@@ -553,7 +553,7 @@ function simStep(dt) {
 }
 
 // ---------------- frame ----------------
-let last = performance.now(), acc = 0, lowFpsT = 0, dynT = 0;
+let last = performance.now(), acc = 0, lowFpsT = 0, dynT = 0, upT = 0, lastDrop = 0, lastRaise = -99, prCap = 9;
 function frame(now) {
   requestAnimationFrame(frame);
   let rdt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -676,7 +676,11 @@ function autoQuality() {
   if (FI.length >= 30 && Math.abs(m - 33.33) < 1.2 && sd < 1.5) { lowFpsT = 0; return; }
   // dynamic resolution: shave pixel ratio in 0.25 steps (down to 1.25) while under ~55 fps, before touching shadows
   if (G.fps < 55) dynT += 0.5; else dynT = Math.max(0, dynT - 0.5);
-  if (dynT >= 3 && renderer.getPixelRatio() > 1.3) { dynT = 0; renderer.setPixelRatio(Math.max(1.25, renderer.getPixelRatio() - 0.25)); resize(); return; }
+  if (dynT >= 3 && renderer.getPixelRatio() > 1.3) { dynT = 0; upT = 0; if (G.time - lastRaise < 15) prCap = renderer.getPixelRatio() - 0.25; lastDrop = G.time; renderer.setPixelRatio(Math.max(1.25, renderer.getPixelRatio() - 0.25)); resize(); return; }
+  // and climb back once things have been smooth for a while (a load hitch or a race start shouldn't leave it blurry for good)
+  const maxPR = Math.min(window.devicePixelRatio || 1, 1.75, prCap);   // prCap: a raise that immediately dropped again is not retried
+  if (G.fps >= 58.5) upT += 0.5; else upT = 0;
+  if (upT >= 8 && G.time - lastDrop > 20 && renderer.getPixelRatio() < maxPR - 0.01) { upT = 0; lastRaise = G.time; renderer.setPixelRatio(Math.min(maxPR, renderer.getPixelRatio() + 0.25)); resize(); return; }
   if (G.fps < 42) lowFpsT += 0.5; else lowFpsT = Math.max(0, lowFpsT - 0.25);
   if (lowFpsT >= 3) {
     lowFpsT = 0;

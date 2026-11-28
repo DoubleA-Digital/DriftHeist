@@ -440,7 +440,7 @@ DH.buildCity = function (G) {
   const geoBufs = () => [SF_, R_].concat(...STYLES.map(st => WA[st]));
   const geoMark = () => geoBufs().map(a => [a, a.p.length, a.n.length, a.u ? a.u.length : 0, a.c.length]);
   const geoReset = mk => mk.forEach(([a, p, n, u, c]) => { a.p.length = p; a.n.length = n; if (a.u) a.u.length = u; a.c.length = c; });
-  world.nyLots = [];
+  world.nyLots = []; world.chunks = [];
   world.home = { x: -75, z: -118, yaw: Math.PI }; world.spots = {};
   for (let bi = 0; bi < 6; bi++) for (let bj = 0; bj < 6; bj++) {
     const cx = (GX[bi] + GX[bi + 1]) / 2, cz = (GX[bj] + GX[bj + 1]) / 2, x0 = cx - 64, x1 = cx + 64, z0 = cz - 64, z1 = cz + 64, key = cx + ',' + cz, rs = reserved[key];
@@ -493,8 +493,8 @@ DH.buildCity = function (G) {
   // ---------- sidewalks, kerbs, park lawns ----------
   (function () {
     const swc = document.createElement('canvas'); swc.width = swc.height = 256; const sg = swc.getContext('2d'), rr = rng(9);
-    sg.fillStyle = '#a9a69f'; sg.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 6000; i++) { const v = 140 + rr() * 50 | 0; sg.fillStyle = `rgba(${v},${v - 2},${v - 6},0.5)`; sg.fillRect(rr() * 256, rr() * 256, 2, 2); }
+    sg.fillStyle = '#8f8c86'; sg.fillRect(0, 0, 256, 256);   // mid-grey: lighter paving blows out to white under the sun + bloom
+    for (let i = 0; i < 6000; i++) { const v = 118 + rr() * 46 | 0; sg.fillStyle = `rgba(${v},${v - 2},${v - 6},0.5)`; sg.fillRect(rr() * 256, rr() * 256, 2, 2); }
     sg.strokeStyle = 'rgba(70,68,64,0.6)'; sg.lineWidth = 2; for (let k = 0; k <= 256; k += 64) { sg.beginPath(); sg.moveTo(k, 0); sg.lineTo(k, 256); sg.moveTo(0, k); sg.lineTo(256, k); sg.stroke(); }
     const swT = tex(swc), swMat = new THREE.MeshStandardMaterial({ map: swT, roughness: 0.92, envMapIntensity: 0.3 });
     const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gg = gc.getContext('2d'); gg.fillStyle = '#4c7a3a'; gg.fillRect(0, 0, 256, 256);
@@ -924,8 +924,11 @@ DH.buildCity = function (G) {
     const wm = world.water.material; wm.color.setRGB(0.04 + 0.03 * (1 - night), 0.2 + 0.1 * (1 - night), 0.32 + 0.12 * (1 - night));
     for (const k in roadMats) { roadMats[k].roughness = k === 'dirt' ? 0.95 : 0.9 - rain * 0.6; roadMats[k].color.setRGB(1 - rain * 0.35, 1 - rain * 0.35, 1 - rain * 0.3); }
   };
+  let chunkT = 0;
   world.update = function (dt, G) {
     const ph0 = G.player.phys; world.ambient(dt, G);
+    // far prop tiles (trees, lamps, rocks...) switch off past ~800 m, where the fog has already swallowed them
+    if ((chunkT -= dt) <= 0) { chunkT = 0.3; const c = G.camera.position; for (const k of world.chunks) k.m.visible = Math.hypot(k.x - c.x, k.z - c.z) - k.r < 800; }
     const ip = inPark(ph0.x, ph0.z); if (ip && !world._inPark) G.toast('DRIFT PARK · 2× drift points · open asphalt, no traffic', 3500); world._inPark = ip;
     chipT += dt; const ph = G.player.phys;
     for (const c of chips) { if (c.got) continue; c.mesh.rotation.y += dt * 2; c.mesh.position.y = c.y + Math.sin(chipT * 2 + c.id) * 0.2; const dx = c.x - ph.x, dz = c.z - ph.z; if (dx * dx + dz * dz < 12 && Math.abs(ph.y - c.y) < 5) { c.got = true; c.mesh.visible = false; G.save.tokens.push(c.id); G.addCash(150, 'NEON CHIP ' + G.save.tokens.length + '/' + chips.length); DH.audio.coin(); if (G.save.tokens.length === chips.length) { G.addCash(5000, 'ALL CHIPS FOUND!'); } } }
@@ -962,6 +965,7 @@ DH.buildCity = function (G) {
         g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += base.boundingSphere.radius * sMax + base.boundingSphere.center.length() * sMax + 1;
         m.frustumCulled = true; m.castShadow = im.castShadow; m.receiveShadow = im.receiveShadow; m.renderOrder = im.renderOrder; grp.add(m);
         if (im.userData.lod) { m.userData.lod = im.userData.lod; m.userData.lodBase = im.userData.lodBase; m.userData.srcIdx = a; }
+        world.chunks.push({ m, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z, r: g.boundingSphere.radius });
       }
       grp.remove(im);
     }

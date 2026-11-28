@@ -75,22 +75,32 @@ DH.streetPropsPopulate = function (world, G) {
     for (const sp of Object.values(world.spots || {})) for (const dx of [-10, -8, 8, 10]) add('bollard', sp.x + dx, sp.z - 6, 0);
     // solid ones collide; everything else is instanced and some of it can be knocked about
     for (const p of list) { const t = T[p.kind]; p.mode = t.mode; p.r = Math.max(t.w, t.d) / 2; if (t.mode === 'solid') { const hw = t.w / 2 + 0.05, hd = t.d / 2 + 0.05, c = Math.abs(Math.cos(p.yaw)), s = Math.abs(Math.sin(p.yaw)), ex = c * hw + s * hd, ez = s * hw + c * hd; world.addBox(p.x - ex, p.x + ex, p.z - ez, p.z + ez, 'wall'); } }
-    const by = new Map(); for (const p of list) { let a = by.get(p.kind); if (!a) by.set(p.kind, a = []); p.idx = a.length; a.push(p); }
+    // batched per kind *and* per 120 m tile, so off-screen tiles are frustum-culled and far ones switched off
+    const TILE = 120, by = new Map();
+    for (const p of list) { p.mk = p.kind + '|' + Math.floor(p.x / TILE) + ',' + Math.floor(p.z / TILE); let a = by.get(p.mk); if (!a) by.set(p.mk, a = []); p.idx = a.length; a.push(p); }
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     const mtx = p => { e.set(p.rx || (p.lie ? Math.PI / 2 * (p.kind.startsWith('cup') || p.kind.startsWith('bottle') ? 1 : 0) : 0), p.ry != null ? p.ry : p.yaw, p.rz || 0, 'YXZ'); q.setFromEuler(e); return M.compose(v.set(p.x, p.y + (p.lie && (p.kind.startsWith('cup') || p.kind.startsWith('bottle')) ? 0.04 : 0), p.z), q, one); };
-    const meshes = new Map();
-    for (const [kind, ps] of by) {
-      const t = T[kind], ims = t.parts.map(pt => { const im = new THREE.InstancedMesh(pt.g, pt.m, ps.length); im.castShadow = t.h > 0.5; im.receiveShadow = true; im.frustumCulled = false; world.group.add(im); return im; });
+    const meshes = new Map(), tiles = [], SHADOW = new Set(['bin', 'barrier', 'fence', 'fenceLong', 'drum', 'block', 'bollard', 'bollard2']);
+    for (const [mk, ps] of by) {
+      const kind = ps[0].kind, t = T[kind], bs = new THREE.Box3();
+      for (const p of ps) bs.expandByPoint(v.set(p.x, p.y, p.z));
+      const sphere = bs.getBoundingSphere(new THREE.Sphere()); sphere.radius += 14;   // room for knocked props to fly a little
+      const ims = t.parts.map(pt => {
+        const g = new THREE.BufferGeometry(); for (const n in pt.g.attributes) g.setAttribute(n, pt.g.attributes[n]); if (pt.g.index) g.setIndex(pt.g.index); g.boundingSphere = sphere;
+        const im = new THREE.InstancedMesh(g, pt.m, ps.length); im.castShadow = SHADOW.has(kind); im.receiveShadow = true; im.frustumCulled = true; world.group.add(im); return im;
+      });
       ps.forEach(p => { mtx(p); for (const im of ims) im.setMatrixAt(p.idx, M); });
-      meshes.set(kind, ims);
+      meshes.set(mk, ims); tiles.push({ ims, x: sphere.center.x, z: sphere.center.z, far: t.mode === 'litter' ? 90 : t.h < 0.6 ? 150 : 230 });
     }
     // ---- knock-over physics for the loose ones ----
     const CELL = 16, grid = new Map(), key = (i, j) => i * 100000 + j;
     for (const p of list) if (p.mode === 'light' || p.mode === 'heavy') { p.hx = p.x; p.hz = p.z; p.hy = p.y; p.hyaw = p.yaw; const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(p); }
     const flying = new Set(), moved = new Set(), dirty = new Set();
-    const write = p => { mtx(p); for (const im of meshes.get(p.kind)) { im.setMatrixAt(p.idx, M); dirty.add(im); } };
+    const write = p => { mtx(p); for (const im of meshes.get(p.mk)) { im.setMatrixAt(p.idx, M); dirty.add(im); } };
+    let cullT = 0;
     world.streetPropsTick = (dt, cam) => {
       dt = Math.min(dt, 0.05);
+      if ((cullT -= dt) <= 0) { cullT = 0.25; for (const tl of tiles) { const on = Math.hypot(tl.x - cam.x, tl.z - cam.z) < tl.far + 60; for (const im of tl.ims) im.visible = on; } }
       for (const car of G.cars || []) {
         if (!car || car.speed < 2.5 || Math.abs(car.x - cam.x) > 160 || Math.abs(car.z - cam.z) > 160) continue;
         const ci = Math.floor(car.x / CELL), cj = Math.floor(car.z / CELL);
@@ -118,7 +128,8 @@ DH.streetPropsPopulate = function (world, G) {
       }
       for (const im of dirty) im.instanceMatrix.needsUpdate = true; dirty.clear();
     };
-    world.streetProps = { list, count: list.length, byKind: Object.fromEntries([...by].map(([k, a]) => [k, a.length])) };
+    DH.G && DH.G.renderer && DH.G.renderer.compile(DH.G.scene, DH.G.camera);   // compile shaders now, not the first time each prop scrolls into view (hitch)
+    world.streetProps = { list, count: list.length, tiles: tiles.length };
   }).catch(e => console.warn('street props failed to load', e));
 };
 })(window);

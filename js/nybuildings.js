@@ -36,13 +36,13 @@ function load() {
 // facade material; at night the darker (glass) pixels light up in random window cells, driven like the city's own wallMats
 function mat(src, cache) {
   if (cache.has(src)) return cache.get(src);
-  const m = new THREE.MeshStandardMaterial({ map: src.map || null, color: src.map ? 0xffffff : (src.color || 0xcccccc), roughness: 0.9, metalness: 0.05, envMapIntensity: 0.9, emissive: 0x8c8c8c, emissiveIntensity: 0 });
+  const m = new THREE.MeshStandardMaterial({ map: src.map || null, color: src.map ? 0xffffff : (src.color || 0xcccccc), roughness: 0.9, metalness: 0.05, envMapIntensity: 0.6, emissive: 0x8c8c8c, emissiveIntensity: 0 });
   // street grime: darker, dirtier lower floors fading out by ~8 m, plus a faint contact shadow at the kerb (height from the instance scale)
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'varying float vWY;\nvarying float vUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal.y;\n#ifdef USE_INSTANCING\nvWY = position.y * instanceMatrix[1][1];\n#else\nvWY = position.y;\n#endif');
     // roofs reuse the facade photo in the source; flat tops become matte tar/gravel instead
     sh.fragmentShader = 'varying float vWY;\nvarying float vUp;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat roofK = smoothstep(0.8, 0.95, vUp);\ndiffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(0.66, 0.63, 0.6), vec3(1.0), smoothstep(0.0, 8.0, vWY)) * mix(0.55, 1.0, smoothstep(0.0, 1.4, vWY)), vec3(0.2, 0.2, 0.19) * (0.8 + 0.4 * dot(diffuseColor.rgb, vec3(0.33))), roofK);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.82);\nfloat roofK = smoothstep(0.8, 0.95, vUp);\ndiffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(0.66, 0.63, 0.6), vec3(1.0), smoothstep(0.0, 8.0, vWY)) * mix(0.55, 1.0, smoothstep(0.0, 1.4, vWY)), vec3(0.2, 0.2, 0.19) * (0.8 + 0.4 * dot(diffuseColor.rgb, vec3(0.33))), roofK);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, roofK);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, roofK);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - roofK;');
@@ -58,7 +58,7 @@ function mat(src, cache) {
       const R = d[i], Gc = d[i + 1], B = d[i + 2], lum = (R * 0.3 + Gc * 0.59 + B * 0.11) / 255, dark = Math.max(0, Math.min(1, (0.42 - lum) / 0.22));
       // glass: dark and not warm (brick/wood shadows are red-heavy) -> glossy and a little metallic, so it mirrors the sky
       const glass = dark * Math.max(0, Math.min(1, 1 - (R - B) / 22));
-      r[i] = 255; r[i + 1] = 255 * (0.9 - 0.75 * glass); r[i + 2] = 255 * (0.03 + 0.55 * glass); r[i + 3] = 255;
+      r[i] = 255; r[i + 1] = 255 * (0.9 - 0.4 * glass); r[i + 2] = 255 * (0.03 + 0.17 * glass); r[i + 3] = 255;   // glass: a soft sheen, not a mirror (glass-heavy facades turned sky-blue)
       // only glass lights up at night, never brick or shadow
       const lit = on.get(k) * Math.pow(glass, 1.5); d[i] = 255 * lit; d[i + 1] = 196 * lit; d[i + 2] = 128 * lit;
     }
@@ -120,6 +120,7 @@ DH.nyPopulate = function (world) {
       kinds[k][0].boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); kinds[k][0].boundingSphere.radius += 3; im.frustumCulled = true; im.castShadow = true; world.group.add(im);
     }
     for (const m of mats) if (!world.wallMats.includes(m)) world.wallMats.push(m);
+    DH.G && DH.G.renderer && DH.G.renderer.compile(DH.G.scene, DH.G.camera);   // compile shaders now, not the first time each prop scrolls into view (hitch)
   }).catch(e => console.warn('NY buildings failed to load; city keeps empty lots', e));
 };
 })(window);
