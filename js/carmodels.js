@@ -236,6 +236,30 @@ function loadAll() {
   }
 }
 
+// split a mesh that fuses a tyre with nearby bodywork: triangles within the tyre radius of the axle become their own spinning mesh
+const _split = new Map();
+function splitTyre(m, inv, c, R) {
+  const g = m.geometry, key = g.uuid + '|' + c.x.toFixed(2) + c.y.toFixed(2) + c.z.toFixed(2);
+  let cached = _split.get(key);
+  if (!cached) {
+    const P = g.attributes.position, ix = g.index, n = ix ? ix.count : P.count, M = new THREE.Matrix4().copy(inv).multiply(m.matrixWorld), v = new THREE.Vector3();
+    const keep = [], rest = [];
+    for (let t = 0; t < n; t += 3) {
+      let cy = 0, cz = 0, cx = 0; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(P, ix ? ix.getX(t + j) : t + j).applyMatrix4(M); cx += v.x / 3; cy += v.y / 3; cz += v.z / 3; }
+      (Math.hypot(cy - c.y, cz - c.z) < R * 1.08 && Math.abs(cx - c.x) < R * 0.9 ? keep : rest).push(t);
+    }
+    if (!keep.length || !rest.length) { _split.set(key, cached = null); return null; }
+    const build = list => { const out = new THREE.BufferGeometry(); for (const nm in g.attributes) out.setAttribute(nm, g.attributes[nm]); const ids = []; for (const t of list) for (let j = 0; j < 3; j++) ids.push(ix ? ix.getX(t + j) : t + j); out.setIndex(ids); out.computeBoundingSphere(); return out; };
+    cached = { tyre: build(keep), rest: build(rest), M: M.clone() }; _split.set(key, cached);
+  }
+  if (!cached) return null;
+  m.geometry = cached.rest;
+  const t = new THREE.Mesh(cached.tyre, m.material); t.castShadow = m.castShadow;
+  // place it in pivot space: mesh->root3 transform, then shift by -c
+  const mm = cached.M.clone().premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); mm.decompose(t.position, t.quaternion, t.scale); t.matrixAutoUpdate = true;
+  t.userData.keepPose = true; return t;
+}
+
 // soft elliptical falloff for the underglow (a bare plane reads as a flat neon rectangle)
 let _glowTex = null;
 function glowTex() {
@@ -283,14 +307,34 @@ DH.buildModelCar = function (spec, cfg, base) {
   if (T.wheelIdx) {
     root3.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(root3.matrixWorld).invert(), wb = new THREE.Box3(), m4 = new THREE.Matrix4();
+    // pass 1: per corner, the axle centre from the tyre (biggest round part), not the corner's whole bounding box: wheel groups in
+    // these models often carry callipers, arch liners or even a body panel, which pushed the spin centre off the axle (wobble)
+    const corners = [];
     for (const { k, idx } of T.wheelIdx) {
-      const nodes = idx.map(i => order[i]).filter(Boolean); wb.makeEmpty();
-      for (const o of nodes) wb.union(new THREE.Box3().setFromObject(o));
-      const c = wb.getCenter(new THREE.Vector3()).applyMatrix4(inv);
-      const pivot = new THREE.Group(), spin = new THREE.Group(); pivot.position.copy(c); pivot.add(spin); root3.add(pivot);
-      for (const o of nodes) {
-        m4.copy(inv).multiply(o.matrixWorld); m4.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
-        o.parent.remove(o); m4.decompose(o.position, o.quaternion, o.scale); spin.add(o);
+      const nodes = idx.map(i => order[i]).filter(Boolean), meshes = [];
+      for (const o of nodes) o.traverse(m => { if (m.isMesh && !meshes.includes(m)) meshes.push(m); });
+      const info = meshes.map(m => { const b = new THREE.Box3().setFromObject(m); b.min.applyMatrix4(inv); b.max.applyMatrix4(inv); const bb = new THREE.Box3().setFromPoints([b.min, b.max]), sz = bb.getSize(new THREE.Vector3()); return { m, c: bb.getCenter(new THREE.Vector3()), sz, d: Math.max(sz.y, sz.z), round: Math.abs(sz.y - sz.z) < 0.16 * Math.max(sz.y, sz.z, 1e-3) }; });
+      const tyre = info.filter(i => i.round).sort((a, b) => b.d - a.d)[0] || info.slice().sort((a, b) => b.d - a.d)[0];
+      if (tyre) corners.push({ k, info, c: tyre.c.clone(), d: tyre.d });
+    }
+    // a corner whose "tyre" is far bigger than the others swallowed some bodywork: take its height from the other wheels and
+    // its fore-aft position from the wheel across the same axle
+    const dMed = corners.map(q => q.d).sort((a, b) => a - b)[(corners.length - 1) >> 1] || 0;   // lower median: the clean wheels
+    for (const q of corners) if (q.d > dMed * 1.15) {
+      const good = corners.filter(o => o.d <= dMed * 1.15); if (!good.length) continue;
+      q.c.y = good.reduce((a, o) => a + o.c.y, 0) / good.length; const mate = good.find(o => o.k[1] === q.k[1]);
+      if (mate) q.c.z = mate.c.z; else { const other = good.filter(o => o.k[1] !== q.k[1]); if (other.length) q.c.z = other.reduce((a, o) => a + o.c.z, 0) / other.length + (q.k[1] === 'P' ? 1 : -1) * spec.L; }
+      q.d = dMed;
+    }
+    for (const { k, info, c, d } of corners) {
+      const R = d / 2, pivot = new THREE.Group(), spin = new THREE.Group(); pivot.position.copy(c); pivot.add(spin); root3.add(pivot);
+      for (const i of info) {
+        const off = Math.hypot(i.c.y - c.y, i.c.z - c.z), name = (i.m.name || '') + ' ' + [].concat(i.m.material).map(x => x.name || '').join(' ');
+        if (off > 0.3 * R && i.d < 2.1 * R) continue;                                  // well off the axle: bodywork, stays on the car
+        if (i.d > 2.1 * R) { const part = splitTyre(i.m, inv, c, R); if (part) spin.add(part); continue; }   // tyre merged with bodywork: cut it out
+        const steerOnly = /calip|caliper|bremssattel/i.test(name) || (!i.round && off > 0.08 * R);   // callipers/brackets steer but don't roll
+        m4.copy(inv).multiply(i.m.matrixWorld); m4.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+        i.m.parent.remove(i.m); m4.decompose(i.m.position, i.m.quaternion, i.m.scale); (steerOnly ? pivot : spin).add(i.m);
       }
       wheels.push({ pivot, spin, front: k[1] === 'P', side: k[0] === 'R' ? 1 : -1, baseY: c.y });
     }
@@ -318,7 +362,10 @@ DH.buildModelCar = function (spec, cfg, base) {
     sync(st) {
       root3.position.set(st.x, st.y, st.z); root3.rotation.set(st.pitch, st.yaw, st.roll + st.flip);
       shell.rotation.set(st.pitchS, 0, st.rollS); shell.position.y = st.heave;
-      for (const w of wheels) { w.pivot.rotation.y = w.front ? st.steer : 0; w.spin.rotation.x = -st.wheelRot; w.pivot.position.y = w.baseY + (st.heave < 0 ? st.heave * 0.4 : 0); }
+      // roll forward (+x rotation for a +z-facing car; the sign was backwards), and never more than ~0.33 rad a frame so fast
+      // wheels read as smooth forward motion instead of strobing backwards (wagon-wheel effect)
+      const dw = st.wheelRot - (this._wr == null ? st.wheelRot : this._wr); this._wr = st.wheelRot; this._vr = (this._vr || 0) + Math.max(-0.33, Math.min(0.33, dw));
+      for (const w of wheels) { w.pivot.rotation.y = w.front ? st.steer : 0; w.spin.rotation.x = this._vr; w.pivot.position.y = w.baseY + (st.heave < 0 ? st.heave * 0.4 : 0); }
     },
     dispose() { tailMat.dispose(); lightMat.dispose(); bodyMat.dispose(); rimMats.forEach(m => m.dispose()); }
   };

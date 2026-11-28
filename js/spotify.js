@@ -1,39 +1,49 @@
-// Drift Heist - Spotify radio station: streams an artist through Spotify's official embed player (iFrame API).
-// Logged into Spotify in this browser = full tracks; otherwise Spotify only serves 30-second previews.
+// Drift Heist - streaming radio station: an artist's official music videos through the YouTube IFrame Player API.
+// (Spotify's embed can't have its volume set from the page; YouTube's can, so the MUSIC slider and mute work.)
+// The player stays visible in a small panel, as YouTube requires.
 (function (root) {
 'use strict';
 const DH = root.DH;
-let api = null, apiWait = null, ctrl = null, ctrlUri = null, panel = null;
+let api = null, apiWait = null, player = null, ready = false, panel = null, want = null, vol = 0.5, muted = false;
 
 function loadApi() {
   if (api) return Promise.resolve(api);
   if (apiWait) return apiWait;
   apiWait = new Promise(res => {
-    root.onSpotifyIframeApiReady = IFrameAPI => { api = IFrameAPI; res(api); };
-    const s = document.createElement('script'); s.src = 'https://open.spotify.com/embed/iframe-api/v1'; s.async = true; document.head.appendChild(s);
+    const prev = root.onYouTubeIframeAPIReady;
+    root.onYouTubeIframeAPIReady = () => { if (prev) prev(); api = root.YT; res(api); };
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; document.head.appendChild(s);
   });
   return apiWait;
 }
 function ensurePanel() {
   if (panel) return panel;
   panel = document.createElement('div'); panel.id = 'spotifyPanel';
-  panel.innerHTML = '<div class="sp-head"><span>♪ RADIO · SPOTIFY</span><button type="button" aria-label="Hide player">–</button></div><div class="sp-body"><div id="spotifyEmbed"></div></div><div class="sp-note">Log in to Spotify in this browser for full songs · Q changes station</div>';
+  panel.innerHTML = '<div class="sp-head"><span>♪ RADIO</span><span class="sp-btns"><button type="button" data-a="prev" aria-label="Previous">⏮</button><button type="button" data-a="next" aria-label="Next">⏭</button><button type="button" data-a="mini" aria-label="Shrink player">–</button></span></div><div class="sp-body"><div id="ytRadio"></div></div><div class="sp-note">MUSIC slider (P) sets the volume · Q changes station</div>';
   document.body.appendChild(panel);
-  panel.querySelector('button').onclick = () => panel.classList.toggle('mini');
+  panel.querySelectorAll('button').forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === 'mini') panel.classList.toggle('mini'); else if (player && ready) a === 'next' ? player.nextVideo() : player.previousVideo(); });
   return panel;
 }
+const applyVol = () => { if (!player || !ready) return; player.setVolume(Math.round(vol * 100)); if (muted || vol <= 0.001) player.mute(); else player.unMute(); };
 
-DH.spotify = {
-  play(uri) {
-    const p = ensurePanel(); p.classList.add('on');
-    loadApi().then(IFrameAPI => {
-      if (ctrl) { if (ctrlUri !== uri) { ctrl.loadUri(uri); ctrlUri = uri; } ctrl.play(); return; }
-      IFrameAPI.createController(document.getElementById('spotifyEmbed'), { uri, width: '100%', height: 80 }, c => {
-        ctrl = c; ctrlUri = uri;
-        c.addListener('ready', () => c.play());   // allowed because the player is started from a key press / click
+DH.radioStream = {
+  play(ids) {
+    want = ids; ensurePanel().classList.add('on');
+    loadApi().then(YT => {
+      if (player) { if (ready) { player.loadPlaylist(ids, 0); player.setShuffle(true); applyVol(); } return; }
+      player = new YT.Player('ytRadio', {
+        width: 288, height: 162, playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 },
+        events: {
+          onReady: () => { ready = true; player.cuePlaylist(want, 0); player.setShuffle(true); player.setLoop(true); applyVol(); player.playVideo(); },
+          onError: () => { try { player.nextVideo(); } catch (e) {} }   // owner disabled embedding on one video: skip it
+        }
       });
     });
   },
-  stop() { if (ctrl) try { ctrl.pause(); } catch (e) {} if (panel) panel.classList.remove('on'); }
+  stop() { if (player && ready) try { player.pauseVideo(); } catch (e) {} if (panel) panel.classList.remove('on'); },
+  setVolume(v) { vol = v; applyVol(); },
+  setMuted(m) { muted = m; applyVol(); },
+  get player() { return ready ? player : null; }   // for debugging / tests
 };
+DH.spotify = { play: () => {}, stop: () => DH.radioStream.stop() };   // old name kept so nothing else breaks
 })(window);

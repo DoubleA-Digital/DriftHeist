@@ -22,9 +22,9 @@ const A = DH.audio = {
     this.buildEngine(); this.buildLoops(); this.startMusic(); this.ready = true;
   },
   noise() { const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.loopStart = Math.random(); return s; },
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : this.vol * 0.8, this.ctx.currentTime, 0.05); },
+  setMuted(m) { this.muted = m; if (DH.radioStream) DH.radioStream.setMuted(m); if (this.master) this.master.gain.setTargetAtTime(m ? 0 : this.vol * 0.8, this.ctx.currentTime, 0.05); },
   setVol(v) { this.vol = v; if (this.master && !this.muted) this.master.gain.setTargetAtTime(v * 0.8, this.ctx.currentTime, 0.05); },
-  setMusicVol(v) { this.musicVol = v; if (this.musicBus) this.musicBus.gain.setTargetAtTime(v * 0.35, this.ctx.currentTime, 0.05); },
+  setMusicVol(v) { this.musicVol = v; if (DH.radioStream) DH.radioStream.setVolume(v); if (this.musicBus) this.musicBus.gain.setTargetAtTime(v * 0.35, this.ctx.currentTime, 0.05); },
   buildEngine() {
     const c = this.ctx, e = this.eng = {};
     const re = new Float32Array(16), im = new Float32Array(16); for (let n = 1; n < 16; n++) { im[n] = (n % 2 ? 1 : 0.7) / Math.pow(n, 1.25); }
@@ -229,7 +229,8 @@ const A = DH.audio = {
   // radio: each station is a little generative arrangement; station 0 = off
   STATIONS: [
     { name: 'RADIO OFF' },
-    { name: 'DON TOLIVER', tag: 'spotify', spotify: 'spotify:artist:4Gso3d4CscCijv0lmajZWs' },
+    // official uploads (Don Toliver's channel; Lemonade from Lyrical Lemonade), checked via YouTube oEmbed
+    { name: 'DON TOLIVER', tag: 'stream', stream: ['A5mURRozXtg', 'FauDn2LkeQ4', '4IahvCIqeOc', '_r-nPqWGG6c', 'WWEs82u37Mw', '0opZqh_TprM'] },
     { name: 'NEON NIGHTS FM', tag: 'synthwave', bpm: 104, prog: [57, 53, 48, 55], minor: [1, 1, 0, 0], bass: 'sawtooth', lead: 'square', arp: [0, 7, 12, 16, 12, 7, 15, 12], kick: [0, 8], snare: [4, 12], hat: 2, pad: 0.045 },
     { name: 'DRIFT HOUSE 128', tag: 'house', bpm: 126, prog: [50, 50, 46, 48], minor: [1, 1, 0, 0], bass: 'square', lead: 'sawtooth', arp: [0, 12, 7, 12, 3, 12, 7, 15], kick: [0, 4, 8, 12], snare: [4, 12], hat: 1, offHat: true, pad: 0.03 },
     { name: 'COAST CHILL', tag: 'lo-fi', bpm: 82, prog: [52, 57, 50, 55], minor: [1, 1, 0, 0], bass: 'sine', lead: 'triangle', arp: [0, 7, 3, 10, 7, 12, 3, 7], kick: [0, 10], snare: [4, 12], hat: 2, pad: 0.06, soft: true },
@@ -238,8 +239,8 @@ const A = DH.audio = {
   station: 1,
   setStation(i) {
     this.station = ((i % this.STATIONS.length) + this.STATIONS.length) % this.STATIONS.length; const S = this.STATIONS[this.station];
-    this.music = this.station !== 0 && !S.spotify; this._bar0 = null;   // a Spotify station replaces the synth music
-    if (DH.spotify) { if (S.spotify) DH.spotify.play(S.spotify); else DH.spotify.stop(); }
+    this.music = this.station !== 0 && !S.stream; this._bar0 = null;   // a streaming station replaces the synth music
+    if (DH.radioStream) { if (S.stream) { DH.radioStream.setVolume(this.musicVol); DH.radioStream.setMuted(this.muted); DH.radioStream.play(S.stream); } else DH.radioStream.stop(); }
     return S;
   },
   startMusic() {
