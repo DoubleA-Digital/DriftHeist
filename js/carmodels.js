@@ -236,6 +236,14 @@ function loadAll() {
   }
 }
 
+// soft elliptical falloff for the underglow (a bare plane reads as a flat neon rectangle)
+let _glowTex = null;
+function glowTex() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return (_glowTex = new THREE.CanvasTexture(c));
+}
 // ---- per-instance mesh with the same interface as DH.buildCarMesh ----
 const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0a0f15, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.55, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide });
 DH.buildModelCar = function (spec, cfg, base) {
@@ -267,8 +275,8 @@ DH.buildModelCar = function (spec, cfg, base) {
 
   const d = spec.dims;
   const blob = DH.shadowBlob(T.size.z * 0.96, T.size.x * 0.92); blob.position.z = T.oz; root3.add(blob);
-  const glowMat = new THREE.MeshBasicMaterial({ color: cfg.neon || '#ff2d95', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(T.size.x * 1.3, T.size.z * 1.1), glowMat); glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.07, T.oz); root3.add(glow);
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: cfg.neon || '#ff2d95', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(T.size.x * 1.9, T.size.z * 1.35), glowMat); glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.07, T.oz); root3.add(glow);
 
   // wheels: lift each corner's nodes into a pivot (steer) -> spin (roll) pair at the wheel centre
   const wheels = [];
