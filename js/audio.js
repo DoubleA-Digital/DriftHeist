@@ -38,6 +38,65 @@ const A = DH.audio = {
     e.o1.connect(e.g1); e.o2.connect(e.g2); e.o3.connect(e.g3); e.g1.connect(e.sh); e.g2.connect(e.sh); e.g3.connect(e.sh);
     e.sh.connect(e.lp); e.lp.connect(e.out); e.out.connect(this.sfx);
     e.o1.start(); e.o2.start(); e.o3.start(); e.lfo.start();
+    this.buildWorkletEngine();
+  },
+  // ---- physically-flavoured engine: one pressure pulse per cylinder firing (the real firing rate, so pitch, burble and
+  // roughness all come out of it), each with a little per-cylinder variation and combustion noise, rung through exhaust-body,
+  // pipe and intake resonators. Overrun pops on lift-off. Runs on the audio thread; the oscillator engine above is the fallback.
+  buildWorkletEngine() {
+    const c = this.ctx; if (!c.audioWorklet || !root.AudioWorkletNode) return;
+    const src = `
+      const bp = (f, q, sr) => { const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al; return { b0: al / a0, b2: -al / a0, a1: -2 * Math.cos(w) / a0, a2: (1 - al) / a0, x1: 0, x2: 0, y1: 0, y2: 0 }; };
+      const run = (r, x) => { const y = r.b0 * x + r.b2 * r.x2 - r.a1 * r.y1 - r.a2 * r.y2; r.x2 = r.x1; r.x1 = x; r.y2 = r.y1; r.y1 = y; return y; };
+      class Engine extends AudioWorkletProcessor {
+        static get parameterDescriptors() { return [{ name: 'rpm', defaultValue: 900, minValue: 0, maxValue: 12000 }, { name: 'throttle', defaultValue: 0, minValue: 0, maxValue: 1 }]; }
+        constructor() { super(); this.ph = 0; this.fi = -1; this.pa = 0; this.pt = 1; this.pT = 0; this.qa = 0; this.qt = 1; this.qT = 0; this.burst = 0; this.bt = 1e9; this.pop = 0; this.seed = 1234567;
+          this.cfg({ cyl: 6, rough: 0.1, tone: 1.2, diesel: 0, cross: 0 }); this.port.onmessage = e => { if (e.data.pop) this.pop = Math.max(this.pop, e.data.pop); else this.cfg(e.data); }; }
+        rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+        cfg(o) { Object.assign(this, o); const sr = sampleRate, t = this.tone;
+          this.v = []; for (let i = 0; i < 16; i++) this.v.push(this.rnd() * 2 - 1);
+          // cross-plane V8: uneven firing intervals give the classic burble
+          this.off = []; for (let i = 0; i < 16; i++) this.off.push(this.cross ? [0, 0.12, -0.08, 0.1, -0.12, 0.06, 0.09, -0.1][i % 8] : 0);
+          this.r1 = bp(55 + 45 * t, 2.2, sr); this.r2 = bp(190 * t, 2.6, sr); this.r3 = bp(820 * t, 1.4, sr); this.r4 = bp(2600 * t, 1.1, sr); }
+        process(_, outs, P) {
+          const o = outs[0][0], N = o.length, sr = sampleRate, cyl = this.cyl, dz = this.diesel ? 1 : 0;
+          for (let i = 0; i < N; i++) {
+            const rpm = P.rpm.length > 1 ? P.rpm[i] : P.rpm[0], thr = P.throttle.length > 1 ? P.throttle[i] : P.throttle[0];
+            this.ph += rpm / 60 / sr; if (this.ph >= 2) { this.ph -= 2; this.fi -= cyl; }
+            const k = Math.floor(this.ph * cyl / 2 - this.off[(this.fi + 1 + cyl) % cyl]);
+            // each firing launches a smooth exhaust pressure pulse lasting most of the firing interval: strong energy right at the
+            // firing frequency and its harmonics (that IS the engine note); overlapping tails are kept so high rpm stays continuous
+            if (k > this.fi) { this.fi = k; const c = ((k % cyl) + cyl) % cyl, period = 120 / (Math.max(rpm, 300) * cyl);
+              const a = (0.45 + 0.55 * thr) * (1 + this.v[c] * this.rough) * (0.95 + 0.1 * this.rnd());
+              this.qa = this.pa; this.qt = this.pt; this.qT = this.pT; this.pa = a; this.pt = 0; this.pT = Math.max(0.0012, Math.min(period * 0.9, 0.009)) * sr; this.burst = a; this.bt = 0; }
+            let d = 0;
+            if (this.pt < this.pT) { const x = this.pt / this.pT; d += this.pa * Math.sin(Math.PI * x) * (1 - 0.35 * x); this.pt++; }
+            if (this.qt < this.qT) { const x = this.qt / this.qT; d += this.qa * Math.sin(Math.PI * x) * (1 - 0.35 * x); this.qt++; }
+            // combustion / mechanical noise riding each pulse (diesels clatter more)
+            this.bt++; const nz = (this.rnd() * 2 - 1) * this.burst * Math.exp(-this.bt / (sr * (0.0007 + dz * 0.0015)));
+            let e = d + nz * (0.12 + 0.18 * thr + dz * 0.45);
+            // overrun pops after a high-rpm lift
+            if (this.pop > 0) { this.pop -= 1 / sr; if (this.rnd() < 7 / sr) { this.qa = (0.9 + this.rnd()) * 1.8; this.qt = 0; this.qT = 0.004 * sr; } }
+            const y1 = run(this.r1, e), y2 = run(this.r2, e), y3 = run(this.r3, e), y4 = run(this.r4, e);
+            let s = d * 0.9 + y1 * 0.9 + y2 * 0.7 + y3 * (0.25 + 0.45 * thr) + y4 * (0.05 + 0.2 * thr) * (0.6 + dz) + nz * 0.08;
+            o[i] = Math.tanh(s * 1.4) * 0.7;
+          }
+          return true;
+        }
+      }
+      registerProcessor('dh-engine', Engine);`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+    c.audioWorklet.addModule(url).then(() => {
+      const w = this.weng = { node: new AudioWorkletNode(c, 'dh-engine', { numberOfInputs: 0, outputChannelCount: [1] }) };
+      w.lp = c.createBiquadFilter(); w.lp.type = 'lowpass'; w.lp.Q.value = 0.7; w.lp.frequency.value = 2000;
+      w.hp = c.createBiquadFilter(); w.hp.type = 'highpass'; w.hp.frequency.value = 28;   // keep subsonic rumble out of laptop speakers
+      w.out = c.createGain(); w.out.gain.value = 0;
+      w.node.connect(w.hp); w.hp.connect(w.lp); w.lp.connect(w.out); w.out.connect(this.sfx);
+      // turbo whistle (spool) for the turbo cars
+      w.tb = c.createOscillator(); w.tb.type = 'sine'; w.tbF = c.createBiquadFilter(); w.tbF.type = 'bandpass'; w.tbF.Q.value = 8; w.tbG = c.createGain(); w.tbG.gain.value = 0;
+      w.tb.connect(w.tbF); w.tbF.connect(w.tbG); w.tbG.connect(this.sfx); w.tb.start();
+      w.boost = 0; w.thr = 0; w.id = null; this.eng.out.gain.value = 0;
+    }).catch(() => {});
   },
   buildLoops() {
     const c = this.ctx, mk = (type, f, q) => { const n = this.noise(), fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; const g = c.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(g); g.connect(this.sfx); n.start(); return { n, fl, g }; };
@@ -60,7 +119,21 @@ const A = DH.audio = {
     const th = st.throttle, rf = st.rpm / st.spec.maxRpm;
     e.lp.frequency.setTargetAtTime(260 + th * 1100 + rf * 1500 * sd.tone, t, 0.05);
     e.lfo.frequency.setTargetAtTime(Math.max(6, fire * 0.25), t, 0.05); e.lfoG.gain.setTargetAtTime(sd.rough * 0.025, t, 0.1);
-    e.out.gain.setTargetAtTime((0.07 + th * 0.09 + rf * 0.03) * (st.engineOn === false ? 0 : 1) * (st.engineVol == null ? 1 : st.engineVol), t, 0.04);
+    const engOn = (st.engineOn === false ? 0 : 1) * (st.engineVol == null ? 1 : st.engineVol), w = this.weng;
+    if (w) {
+      if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); }
+      w.node.parameters.get('rpm').setTargetAtTime(Math.max(300, st.rpm), t, 0.03); w.node.parameters.get('throttle').setTargetAtTime(th, t, 0.04);
+      w.lp.frequency.setTargetAtTime(500 + th * 2600 + rf * 2400 * sd.tone, t, 0.06);   // exhaust opens up under load
+      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn, t, 0.05);
+      // lifting off hard at high revs: crackle and pop on the overrun
+      if (w.thr > 0.6 && th < 0.15 && rf > 0.5) w.node.port.postMessage({ pop: 0.5 + rf * 0.5 });
+      // turbo: spool whistle rises with boost; dump valve hiss on a big lift
+      const tb = sd.turbo || 0; w.boost += (th * rf - w.boost) * Math.min(1, dt * (th > w.boost ? 2.2 : 6));
+      w.tb.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05); w.tbF.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05);
+      w.tbG.gain.setTargetAtTime(tb * w.boost * w.boost * 0.018 * engOn, t, 0.05);
+      if (tb && w.thr > 0.55 && th < 0.1 && w.boost > 0.35) this.burst('bandpass', 2600, 0.45, 0.09 * tb * engOn, 0.9);
+      w.thr = th; e.out.gain.setTargetAtTime(0, t, 0.05);
+    } else e.out.gain.setTargetAtTime((0.07 + th * 0.09 + rf * 0.03) * engOn, t, 0.04);
     // tires
     const asph = st.surf === 'asphalt' || st.surf === 'concrete';
     const slip = clamp(Math.max(st.slipF, st.slipR) * 0.9 + st.wheelSpin * 0.5, 0, 1.4) * clamp(st.speed / 4, 0, 1);
@@ -112,13 +185,19 @@ const A = DH.audio = {
   // radio: each station is a little generative arrangement; station 0 = off
   STATIONS: [
     { name: 'RADIO OFF' },
+    { name: 'DON TOLIVER', tag: 'spotify', spotify: 'spotify:artist:4Gso3d4CscCijv0lmajZWs' },
     { name: 'NEON NIGHTS FM', tag: 'synthwave', bpm: 104, prog: [57, 53, 48, 55], minor: [1, 1, 0, 0], bass: 'sawtooth', lead: 'square', arp: [0, 7, 12, 16, 12, 7, 15, 12], kick: [0, 8], snare: [4, 12], hat: 2, pad: 0.045 },
     { name: 'DRIFT HOUSE 128', tag: 'house', bpm: 126, prog: [50, 50, 46, 48], minor: [1, 1, 0, 0], bass: 'square', lead: 'sawtooth', arp: [0, 12, 7, 12, 3, 12, 7, 15], kick: [0, 4, 8, 12], snare: [4, 12], hat: 1, offHat: true, pad: 0.03 },
     { name: 'COAST CHILL', tag: 'lo-fi', bpm: 82, prog: [52, 57, 50, 55], minor: [1, 1, 0, 0], bass: 'sine', lead: 'triangle', arp: [0, 7, 3, 10, 7, 12, 3, 7], kick: [0, 10], snare: [4, 12], hat: 2, pad: 0.06, soft: true },
     { name: 'RED LINE RADIO', tag: 'darksynth', bpm: 140, prog: [45, 45, 41, 43], minor: [1, 1, 1, 1], bass: 'sawtooth', lead: 'sawtooth', arp: [0, 0, 12, 0, 3, 0, 15, 7], kick: [0, 3, 6, 8, 11, 14], snare: [4, 12], hat: 1, pad: 0.035 }
   ],
   station: 1,
-  setStation(i) { this.station = ((i % this.STATIONS.length) + this.STATIONS.length) % this.STATIONS.length; this.music = this.station !== 0; this._bar0 = null; return this.STATIONS[this.station]; },
+  setStation(i) {
+    this.station = ((i % this.STATIONS.length) + this.STATIONS.length) % this.STATIONS.length; const S = this.STATIONS[this.station];
+    this.music = this.station !== 0 && !S.spotify; this._bar0 = null;   // a Spotify station replaces the synth music
+    if (DH.spotify) { if (S.spotify) DH.spotify.play(S.spotify); else DH.spotify.stop(); }
+    return S;
+  },
   startMusic() {
     const c = this.ctx; let next = c.currentTime + 0.2, n = 0;
     const m2f = m => 440 * Math.pow(2, (m - 69) / 12);

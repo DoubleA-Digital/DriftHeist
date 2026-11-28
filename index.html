@@ -238,6 +238,14 @@ body.cruise #mission{display:none!important}
 @keyframes pulseK{50%{box-shadow:0 0 18px var(--oc)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
 @media(max-width:800px){#zone b{font-size:20px}#title{padding-left:0;place-items:center}#speedo{width:170px;height:170px}#mini{width:140px;height:140px}#miniLbl{display:none}#dmg{display:none}#gpanel{width:100%}}
+#spotifyPanel{position:fixed;left:16px;top:66px;width:300px;z-index:30;display:none;border-radius:14px;overflow:hidden;background:rgba(10,6,28,.78);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px)}
+#spotifyPanel.on{display:block}
+#spotifyPanel .sp-head{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font:700 10px Orbitron,sans-serif;letter-spacing:2px;color:#1ed760}
+#spotifyPanel .sp-head button{background:none;border:0;color:#cfd3ff;font-size:16px;cursor:pointer;line-height:1;padding:0 4px}
+#spotifyPanel .sp-body{padding:0 6px 4px}
+#spotifyPanel .sp-note{font-size:9.5px;opacity:.55;padding:0 10px 7px;color:#cfd3ff}
+#spotifyPanel.mini .sp-body,#spotifyPanel.mini .sp-note{display:none}
+#title.on ~ #spotifyPanel,#garage.on ~ #spotifyPanel,body.photo #spotifyPanel{display:none!important}
 </style>
 </head>
 <body>
@@ -315,24 +323,25 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=126"></script>
+<script src="js/physics.js?v=129"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=126"></script>
-<script src="js/carmodels.js?v=126"></script>
-<script src="js/fx.js?v=126"></script>
-<script src="js/audio.js?v=126"></script>
-<script src="js/lot.js?v=126"></script>
-<script src="js/trees.js?v=126"></script>
-<script src="js/world.js?v=126"></script>
-<script src="js/nybuildings.js?v=126"></script>
-<script src="js/skyline.js?v=126"></script>
-<script src="js/props.js?v=126"></script>
-<script src="js/streetprops.js?v=126"></script>
-<script src="js/ai.js?v=126"></script>
-<script src="js/missions.js?v=126"></script>
-<script src="js/freeroam.js?v=126"></script>
-<script src="js/game.js?v=126"></script>
-<script src="js/garage.js?v=126"></script>
+<script src="js/models.js?v=129"></script>
+<script src="js/carmodels.js?v=129"></script>
+<script src="js/fx.js?v=129"></script>
+<script src="js/audio.js?v=129"></script>
+<script src="js/spotify.js?v=129"></script>
+<script src="js/lot.js?v=129"></script>
+<script src="js/trees.js?v=129"></script>
+<script src="js/world.js?v=129"></script>
+<script src="js/nybuildings.js?v=129"></script>
+<script src="js/skyline.js?v=129"></script>
+<script src="js/props.js?v=129"></script>
+<script src="js/streetprops.js?v=129"></script>
+<script src="js/ai.js?v=129"></script>
+<script src="js/missions.js?v=129"></script>
+<script src="js/freeroam.js?v=129"></script>
+<script src="js/game.js?v=129"></script>
+<script src="js/garage.js?v=129"></script>
 </body>
 </html>

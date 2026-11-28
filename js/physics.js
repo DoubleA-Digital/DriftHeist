@@ -27,7 +27,7 @@ const CARS = {
     brake: 1.02, drive: { f: 0, r: 1 }, adapt: 0.05, hbGrip: 0.5, downforce: 0.2,
     rollGain: 0.0125, pitchGain: 0.0085, springW: 9.0, springZ: 0.30, rideH: 0.34,
     dims: { len: 4.9, wid: 2.0, hgt: 1.32, wr: 0.36 },
-    gears: [0.17, 0.32, 0.51, 0.75, 1.0], maxRpm: 6600, idle: 850, sound: { cyl: 4, rough: 0.35, tone: 0.9 },
+    gears: [0.17, 0.32, 0.51, 0.75, 1.0], maxRpm: 6600, idle: 850, sound: { cyl: 6, rough: 0.1, tone: 1.3, turbo: 0.8 },
     colors: ['#c8102e', '#f2b705', '#1b1b1f', '#2a6fdb'], rim: 'spoke'
   },
   vireo: {
@@ -39,7 +39,7 @@ const CARS = {
     brake: 1.25, drive: { f: 0, r: 1 }, adapt: 0.05, hbGrip: 0.42, downforce: 0.9,
     rollGain: 0.0085, pitchGain: 0.0065, springW: 11.5, springZ: 0.38, rideH: 0.26,
     dims: { len: 4.45, wid: 1.95, hgt: 1.15, wr: 0.345 },
-    gears: [0.2, 0.36, 0.54, 0.76, 1.0], maxRpm: 8200, idle: 1000, sound: { cyl: 3, rough: 0.15, tone: 1.5 },
+    gears: [0.2, 0.36, 0.54, 0.76, 1.0], maxRpm: 8200, idle: 1000, sound: { cyl: 6, rough: 0.12, tone: 1.2, turbo: 1 },
     colors: ['#00d2ff', '#ff2d95', '#f4f4f4', '#7a3cff'], rim: 'mesh'
   },
   rhino: {
@@ -51,7 +51,7 @@ const CARS = {
     brake: 0.9, drive: { f: 0.42, r: 0.58 }, adapt: 0.82, hbGrip: 0.4, downforce: 0,
     rollGain: 0.021, pitchGain: 0.012, springW: 6.6, springZ: 0.22, rideH: 0.58,
     dims: { len: 4.6, wid: 2.05, hgt: 1.75, wr: 0.45 },
-    gears: [0.18, 0.34, 0.54, 0.77, 1.0], maxRpm: 5800, idle: 800, sound: { cyl: 4, rough: 0.5, tone: 0.8 },
+    gears: [0.18, 0.34, 0.54, 0.77, 1.0], maxRpm: 5800, idle: 800, sound: { cyl: 6, rough: 0.2, tone: 0.95, turbo: 0.7 },
     colors: ['#e8832a', '#4c8c3c', '#d8d0b8', '#8a2be2'], rim: 'spoke'
   },
   courier: {
@@ -63,7 +63,7 @@ const CARS = {
     brake: 0.85, drive: { f: 0, r: 1 }, adapt: 0.1, hbGrip: 0.42, downforce: 0,
     rollGain: 0.027, pitchGain: 0.014, springW: 7.4, springZ: 0.26, rideH: 0.42,
     dims: { len: 5.3, wid: 2.05, hgt: 2.35, wr: 0.37 },
-    gears: [0.2, 0.38, 0.58, 0.8, 1.0], maxRpm: 4600, idle: 750, sound: { cyl: 4, rough: 0.8, tone: 0.65 },
+    gears: [0.2, 0.38, 0.58, 0.8, 1.0], maxRpm: 4600, idle: 750, sound: { cyl: 4, rough: 0.45, tone: 0.75, turbo: 0.6, diesel: 1 },
     colors: ['#f5f5f0', '#ffcc00', '#2f6f4f', '#c0392b'], rim: 'disc'
   },
   velox: {
@@ -75,7 +75,7 @@ const CARS = {
     brake: 1.4, drive: { f: 0, r: 1 }, adapt: 0.05, hbGrip: 0.42, downforce: 1.25,
     rollGain: 0.0075, pitchGain: 0.006, springW: 12, springZ: 0.4, rideH: 0.24,
     dims: { len: 4.6, wid: 2.0, hgt: 1.1, wr: 0.35 },
-    gears: [0.19, 0.35, 0.52, 0.74, 1.0], maxRpm: 8500, idle: 1000, sound: { cyl: 4, rough: 0.12, tone: 1.65 },
+    gears: [0.19, 0.35, 0.52, 0.74, 1.0], maxRpm: 8500, idle: 1000, sound: { cyl: 8, rough: 0.06, tone: 1.6 },
     colors: ['#ff6f00', '#e9ecef', '#16161a', '#1fb5ff', '#c40028'], rim: 'twin', oldRim: 'mesh', rimColor: '#d6dae0', caliper: '#d4142b'
   },
   furia: {
@@ -87,7 +87,7 @@ const CARS = {
     brake: 1.35, drive: { f: 0.32, r: 0.68 }, adapt: 0.25, hbGrip: 0.45, downforce: 1.1,
     rollGain: 0.0075, pitchGain: 0.006, springW: 12, springZ: 0.4, rideH: 0.23,
     dims: { len: 4.8, wid: 2.06, hgt: 1.1, wr: 0.355 },
-    gears: [0.18, 0.34, 0.51, 0.74, 1.0], maxRpm: 8800, idle: 950, sound: { cyl: 6, rough: 0.22, tone: 1.35 },
+    gears: [0.18, 0.34, 0.51, 0.74, 1.0], maxRpm: 8800, idle: 950, sound: { cyl: 12, rough: 0.05, tone: 1.45 },
     colors: ['#9be20e', '#ffc400', '#ff5a00', '#141416', '#7b2cff'], rim: 'ystar', oldRim: 'spoke', rimColor: '#1d1e22', caliper: '#ff6a00'
   },
   aero: {
@@ -99,7 +99,7 @@ const CARS = {
     brake: 1.45, drive: { f: 0, r: 1 }, adapt: 0.05, hbGrip: 0.4, downforce: 1.35,
     rollGain: 0.007, pitchGain: 0.006, springW: 12.5, springZ: 0.4, rideH: 0.23,
     dims: { len: 4.55, wid: 2.06, hgt: 1.2, wr: 0.35 },
-    gears: [0.19, 0.35, 0.52, 0.75, 1.0], maxRpm: 8200, idle: 950, sound: { cyl: 4, rough: 0.16, tone: 1.55 },
+    gears: [0.19, 0.35, 0.52, 0.75, 1.0], maxRpm: 8200, idle: 950, sound: { cyl: 8, rough: 0.08, tone: 1.4, turbo: 0.9 },
     colors: ['#ff7a1a', '#1d1f24', '#e8eaee', '#2f7dff', '#b0122a'], rim: 'twin', oldRim: 'spoke', rimColor: '#2a2c31', caliper: '#ff7a1a'
   },
   cruiser: {
@@ -110,7 +110,7 @@ const CARS = {
     brake: 1.05, drive: { f: 0, r: 1 }, adapt: 0.1, hbGrip: 0.5, downforce: 0.2,
     rollGain: 0.012, pitchGain: 0.009, springW: 9.5, springZ: 0.32, rideH: 0.34,
     dims: { len: 4.8, wid: 1.95, hgt: 1.35, wr: 0.355 },
-    gears: [0.17, 0.32, 0.51, 0.75, 1.0], maxRpm: 6600, idle: 850, sound: { cyl: 4, rough: 0.3, tone: 1 },
+    gears: [0.17, 0.32, 0.51, 0.75, 1.0], maxRpm: 6600, idle: 850, sound: { cyl: 8, rough: 0.3, tone: 0.95, cross: 1 },
     colors: ['#f2f2f2'], rim: 'disc'
   },
   interceptor: {
@@ -121,7 +121,7 @@ const CARS = {
     brake: 1.15, drive: { f: 0, r: 1 }, adapt: 0.1, hbGrip: 0.5, downforce: 0.6,
     rollGain: 0.01, pitchGain: 0.008, springW: 10.5, springZ: 0.34, rideH: 0.3,
     dims: { len: 4.6, wid: 1.95, hgt: 1.25, wr: 0.35 },
-    gears: [0.18, 0.34, 0.53, 0.76, 1.0], maxRpm: 7400, idle: 900, sound: { cyl: 4, rough: 0.2, tone: 1.2 },
+    gears: [0.18, 0.34, 0.53, 0.76, 1.0], maxRpm: 7400, idle: 900, sound: { cyl: 8, rough: 0.22, tone: 1.1, cross: 1 },
     colors: ['#1a1a22'], rim: 'mesh'
   }
 };

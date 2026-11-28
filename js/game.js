@@ -207,7 +207,7 @@ function togglePause() {
   if (!G.paused) { G.keys = {}; writeSave(); }
 }
 // radio, photo mode, time of day
-function radioNext() { A.init(); const st = A.setStation(A.station + 1); G.save.set.radio = A.station; const r = $('radio'); r.querySelector('b').textContent = st.name; r.querySelector('small').textContent = st.tag ? '♪ ' + st.tag : 'Q to tune in'; restartAnim(r, 'show'); }
+function radioNext() { A.init(); const st = A.setStation(A.station + 1); G.save.set.radio = A.station; const r = $('radio'); r.querySelector('b').textContent = st.name; r.querySelector('small').textContent = st.spotify ? '♪ on spotify' : st.tag ? '♪ ' + st.tag : 'Q to tune in'; restartAnim(r, 'show'); }
 function photoMode(on) { G.photo = on; document.body.classList.toggle('photo', on); G.toast(on ? 'PHOTO MODE · H to exit · keep driving!' : 'PHOTO MODE OFF', 1300); }
 const TIMES = [[7.2, 'SUNRISE'], [12.5, 'MIDDAY'], [18.3, 'GOLDEN HOUR'], [21.5, 'NIGHT'], [1.5, 'MIDNIGHT']]; let timeIdx = -1;
 function cycleTime() { timeIdx = (timeIdx + 1) % TIMES.length; G.auto = false; G.hour = TIMES[timeIdx][0]; G.toast('🕒  ' + TIMES[timeIdx][1], 1200); envT = 0; }
@@ -709,6 +709,8 @@ G.startCity = function () {
     G.mode = 'city'; G.hour = G.save.t || 19.3; G.auto = true; G.world = G.titleWorld || DH.buildCity(G); G.titleWorld = null; const w = G.world; G.trails.clear();
     G.spawnPlayer(G.save.car in CARS && G.save.cars[G.save.car] ? G.save.car : 'bulldog', w.home.x, w.home.z, w.home.yaw);
     buildTuneUI(); if (w.afterSpawn) w.afterSpawn(G);
+    // radio v2 inserted the Don Toliver station at 1 and made it the default; move old saves onto it once
+    if (G.save.set.radioV !== 2) { G.save.set.radio = 1; G.save.set.radioV = 2; }
     G.fr = new DH.FreeRoam(G, w); A.setStation(G.save.set.radio == null ? 1 : G.save.set.radio);
     if (G.cruise) {
       G.traffic.max = 0; G.noHeat = true; const M = G.missions;
