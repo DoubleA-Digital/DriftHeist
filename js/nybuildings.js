@@ -61,17 +61,29 @@ function mat(src, cache) {
   if (img && img.width) jobs.push(async () => {
     // 512 wide is plenty for window glow / glass sheen (was 1024: 4x the work and up to 32 MB of GPU memory per facade)
     const W = 512, H = Math.max(8, Math.min(2048, Math.round(W * img.height / img.width))), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, cell = 1.5, CW = Math.ceil(W / cell);
-    let seed = img.width * 7 + img.height; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, on = new Float32Array(CW * Math.ceil(H / cell)).fill(-1);
+    const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, N = W * H;
+    let seed = img.width * 7 + img.height; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // 1) glass mask: dark and not warm (brick/wood shadows are red-heavy)
+    const glass = new Float32Array(N);
+    for (let p = 0; p < N; p++) { const R = d[p * 4], Gc = d[p * 4 + 1], B = d[p * 4 + 2], lum = (R * 0.3 + Gc * 0.59 + B * 0.11) / 255; glass[p] = Math.max(0, Math.min(1, (0.42 - lum) / 0.22)) * Math.max(0, Math.min(1, 1 - (R - B) / 22)); }
+    await busy();
+    // 2) soften it (box blur, radius 2) so a lit window is an even pane of light, not the photo's pixel noise
+    const tmp = new Float32Array(N), soft = new Float32Array(N), RAD = 2, inv = 1 / (2 * RAD + 1);
+    for (let y = 0; y < H; y++) { let a = 0; for (let x = -RAD; x <= RAD; x++) a += glass[y * W + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { tmp[y * W + x] = a * inv; a += glass[y * W + Math.min(W - 1, x + RAD + 1)] - glass[y * W + Math.max(0, x - RAD)]; } }
+    await busy();
+    for (let x = 0; x < W; x++) { let a = 0; for (let y = -RAD; y <= RAD; y++) a += tmp[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { soft[y * W + x] = a * inv; a += tmp[Math.min(H - 1, y + RAD + 1) * W + x] - tmp[Math.max(0, y - RAD) * W + x]; } }
+    await busy();
+    // 3) lights go on per window-sized cell (about one window each), in a few natural colours: warm lamps, soft white, the odd cool TV/office glow
+    const cw = W / 14, ch = cw * 1.25, CW = Math.ceil(W / cw), cells = new Float32Array(CW * Math.ceil(H / ch) * 4).fill(-1);
+    const TINTS = [[1, 0.74, 0.45], [1, 0.74, 0.45], [1, 0.86, 0.66], [0.72, 0.82, 1]];
     const rm = g.createImageData(W, H), r = rm.data;
     for (let y = 0; y < H; y++) { if ((y & 63) === 0) await busy(); for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4, k = (y / cell | 0) * CW + (x / cell | 0); if (on[k] < 0) on[k] = rnd() < 0.38 ? 0.55 + rnd() * 0.45 : 0;
-      const R = d[i], Gc = d[i + 1], B = d[i + 2], lum = (R * 0.3 + Gc * 0.59 + B * 0.11) / 255, dark = Math.max(0, Math.min(1, (0.42 - lum) / 0.22));
-      // glass: dark and not warm (brick/wood shadows are red-heavy) -> glossy and a little metallic, so it mirrors the sky
-      const glass = dark * Math.max(0, Math.min(1, 1 - (R - B) / 22));
-      r[i] = 255; r[i + 1] = 255 * (0.9 - 0.4 * glass); r[i + 2] = 255 * (0.03 + 0.17 * glass); r[i + 3] = 255;   // glass: a soft sheen, not a mirror (glass-heavy facades turned sky-blue)
-      // only glass lights up at night, never brick or shadow
-      const lit = on[k] * glass * Math.sqrt(glass); d[i] = 255 * lit; d[i + 1] = 196 * lit; d[i + 2] = 128 * lit;
+      const p = y * W + x, i = p * 4, k = ((y / ch | 0) * CW + (x / cw | 0)) * 4;
+      if (cells[k] < 0) { const on = rnd() < 0.3, tt = TINTS[rnd() * TINTS.length | 0]; cells[k] = on ? 0.35 + rnd() * 0.5 : 0; cells[k + 1] = tt[0]; cells[k + 2] = tt[1]; cells[k + 3] = tt[2]; }
+      const gl = glass[p];
+      r[i] = 255; r[i + 1] = 255 * (0.9 - 0.4 * gl); r[i + 2] = 255 * (0.03 + 0.17 * gl); r[i + 3] = 255;   // glass: a soft sheen, not a mirror
+      const sg = soft[p], pane = sg * sg * (3 - 2 * sg), lit = cells[k] * pane;   // only glass lights up at night, never brick or shadow
+      d[i] = 255 * lit * cells[k + 1]; d[i + 1] = 255 * lit * cells[k + 2]; d[i + 2] = 255 * lit * cells[k + 3];
     } }
     g.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.flipY = src.map.flipY; m.emissiveMap = t;
     const cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; cv2.getContext('2d').putImageData(rm, 0, 0);
