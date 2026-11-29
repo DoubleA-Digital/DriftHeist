@@ -104,7 +104,6 @@ const A = DH.audio = {
   // f = the loop's fundamental (Hz) as measured; order = engine pulses per two revolutions the pitch follows (default: cylinders).
   // The V12 follows bank order (6): a real Lamborghini's growl is each 6-cylinder bank, not the full 12-pulse whine.
   SAMPLE_SETS: {
-    v12: { order: 6, layers: [['v12_idle', 146], ['v12_mid', 206], ['v12_high', 335]] },
     v8: { spread: 0.9, layers: [['v8_idle', 71], ['v8_mid', 184], ['v8_high', 437]] },
     i6: { layers: [['i6_idle', 69], ['i6_low', 112], ['i6_mid', 166], ['i6_high', 272]] },
     // OpenGameArt 'racing car engine sound loops' (CC0): purpose-made steady-rpm loops. f = engine-cycle rate (rpm/120), so order 1.
@@ -189,7 +188,7 @@ const A = DH.audio = {
         smp.lp.frequency.setTargetAtTime(Math.min(8500, (900 + th * 5200 + rf * 2400) * (0.8 + 0.2 * sd.tone)), t, 0.06);   // off-throttle muffled, on-throttle opens up
         smp.out.gain.setTargetAtTime((0.22 + th * 0.16 + rf * 0.05) * engOn, t, 0.05);
       }
-      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (smp ? 0.15 : 1), t, 0.05);   // under recordings: pops and pulse texture only
+      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (smp ? (smp.set.pair ? 0 : 0.15) : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
       // lifting off hard at high revs: crackle and pop on the overrun
       if (w.thr > 0.6 && th < 0.15 && rf > 0.5) w.node.port.postMessage({ pop: 0.5 + rf * 0.5 });
       // turbo: spool whistle rises with boost; dump valve hiss on a big lift
