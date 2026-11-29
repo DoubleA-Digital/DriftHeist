@@ -626,6 +626,7 @@ function frame(now) {
   }
   const alpha = G.paused ? 1 : acc / STEP, ph = G.player.phys, rs = renderState(ph, alpha);
   G.player.mesh.sync(rs);
+  if (DH.Multi.on) DH.Multi.update(rdt, rs);
   G.player.mesh.setBrake(ph.braking > 0.1 || (ph.reversing && false));
   G.player.mesh.setHeadlights(G.headlightsOn);
   if (G.world.sync) G.world.sync(alpha, rdt);
@@ -762,7 +763,7 @@ G.startCity = function () {
   const ld = $('fade'); ld.style.opacity = 1; $('hud').classList.add('on');
   setTimeout(() => {
     G.mode = 'city'; G.hour = G.clampHour(G.save.t || 19.3); G.auto = true; G.world = G.titleWorld || DH.buildCity(G); G.titleWorld = null; const w = G.world; G.trails.clear();
-    G.spawnPlayer(G.save.car in CARS && G.save.cars[G.save.car] ? G.save.car : 'bulldog', w.home.x, w.home.z, w.home.yaw);
+    { const gs = DH.Multi && DH.Multi.guest ? 7 : 0; G.spawnPlayer(G.save.car in CARS && G.save.cars[G.save.car] ? G.save.car : 'bulldog', w.home.x + Math.cos(w.home.yaw) * gs, w.home.z - Math.sin(w.home.yaw) * gs, w.home.yaw); }   // an online guest starts beside the host
     buildTuneUI(); if (w.afterSpawn) w.afterSpawn(G);
     // radio v2 inserted the Don Toliver station at 1 and made it the default; move old saves onto it once
     if (G.save.set.radioV !== 2) { G.save.set.radio = 1; G.save.set.radioV = 2; }
@@ -791,6 +792,15 @@ function startPlay() {
 $('bPlay').onclick = startPlay;
 $('bGarageT').onclick = () => { G._toGarage = true; startPlay(); };
 $('bCruise').onclick = () => { G.cruise = true; startPlay(); };
+// online: host or join a room from the title; the drive starts by itself once the friend connects
+DH.Multi.init(G);
+$('bOnline').onclick = () => $('online').classList.add('on');
+$('bOnlineX').onclick = () => $('online').classList.remove('on');
+$('bHost').onclick = () => DH.Multi.host($('mpStatus')).catch(e => { $('mpStatus').textContent = e.message; });
+$('bJoin').onclick = () => DH.Multi.join($('joinCode').value, $('mpStatus')).catch(e => { $('mpStatus').textContent = e.message; });
+$('joinCode').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('bJoin').click(); });
+G.startOnline = () => { $('online').classList.remove('on'); startPlay(); };
+{ const sp = G.spawnPlayer; G.spawnPlayer = function () { const r = sp.apply(this, arguments); if (DH.Multi.on) DH.Multi.carChanged(); return r; }; }   // tell the friend when you swap cars
 // title menu: keyboard navigation, controls drawer, stats, car card, ticker, mouse parallax
 const TMENU = [...document.querySelectorAll('#menu .mi')]; let tSel = 0;
 const tSetSel = i => { tSel = (i + TMENU.length) % TMENU.length; TMENU.forEach((b, k) => b.classList.toggle('sel', k === tSel)); };
@@ -799,11 +809,12 @@ const ctrlOpen = on => $('ctrl').classList.toggle('on', on);
 $('bCtrl').onclick = () => ctrlOpen(true); $('bCtrlX').onclick = () => ctrlOpen(false); $('ctrl').onclick = e => { if (e.target.id === 'ctrl') ctrlOpen(false); };
 addEventListener('keydown', e => {
   if (G.mode !== 'title' || G._starting || G.cover) return;
+  if ($('online').classList.contains('on')) { if (e.code === 'Escape') $('online').classList.remove('on'); return; }
   if ($('ctrl').classList.contains('on')) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'KeyC') ctrlOpen(false); return; }
   if (e.code === 'ArrowDown' || e.code === 'KeyS') { tSetSel(tSel + 1); e.preventDefault(); }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { tSetSel(tSel - 1); e.preventDefault(); }
   else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); (TMENU[tSel] || TMENU[0]).click(); }
-  else if (e.code === 'KeyK') $('bCruise').click(); else if (e.code === 'KeyG') $('bGarageT').click(); else if (e.code === 'KeyL') $('bLot').click(); else if (e.code === 'KeyC') ctrlOpen(true);
+  else if (e.code === 'KeyO') $('bOnline').click(); else if (e.code === 'KeyK') $('bCruise').click(); else if (e.code === 'KeyG') $('bGarageT').click(); else if (e.code === 'KeyL') $('bLot').click(); else if (e.code === 'KeyC') ctrlOpen(true);
 });
 addEventListener('mousemove', e => { const t = $('title'); t.style.setProperty('--mx', (e.clientX / innerWidth - 0.5).toFixed(3)); t.style.setProperty('--my', (e.clientY / innerHeight - 0.5).toFixed(3)); });
 (function () {

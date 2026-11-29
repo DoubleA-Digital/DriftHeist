@@ -4,7 +4,7 @@
 <script>
 // GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
 // version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
-(function () { var BUILD = '178';
+(function () { var BUILD = '180';
   fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
     v = (v || '').trim(); if (!v || v === BUILD) return;
     try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
@@ -126,6 +126,7 @@ input[type=checkbox]:checked{background:var(--pink);box-shadow:0 0 12px rgba(255
 #loading.boot{animation:none}#loading.boot .bar i{animation-duration:7s}
 #loading .bar i,#loading .spin{will-change:transform}
 #sQual{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 10px;font:700 12px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer}#sQual option{background:#120a26}
+#mpHud{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:4px 12px;border-radius:8px;background:rgba(10,6,28,.5);border:1px solid rgba(0,229,255,.35);font:700 10px Orbitron,sans-serif;letter-spacing:2px;color:#00e5ff;z-index:5}
 body.replaying::after{content:'REPLAY';position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:40;font:900 14px Orbitron,sans-serif;letter-spacing:6px;color:#ff2d95;text-shadow:0 0 12px #ff2d95;animation:blink 1.2s infinite}
 #career{position:absolute;right:16px;top:156px;max-width:280px;text-align:right;padding:6px 10px;border-radius:10px;background:rgba(10,6,28,.45);border:1px solid rgba(255,210,58,.25)}#career b{display:block;font:700 10px Orbitron,sans-serif;letter-spacing:1.5px;color:#ffd23a}#career small{display:block;font-size:12px;color:#d9d4f0;margin-top:2px}
 body.touch #career{top:192px;max-width:200px}body.cruise #career{display:none!important}
@@ -296,6 +297,7 @@ body.cruise #mission{display:none!important}
   <div id="cashBox" class="panel orb"><small>CASH</small><span id="cash">$0</span></div>
   <div id="stars"><span class="s">★</span><span class="s">★</span><span class="s">★</span><span class="s">★</span><span class="s">★</span><small id="starTxt"></small></div>
   <div id="career" style="display:none"></div>
+  <div id="mpHud" style="display:none"></div>
   <div id="mission" class="panel"><div class="t" id="mTitle"></div><div class="o" id="mObj"></div><div class="tm" id="mTime"></div></div>
   <div id="drift"><div class="lbl">DRIFT</div><div class="n" id="dNum">0</div><div class="m" id="dMul"></div><div class="g"><i id="dGrace"></i></div></div>
   <div id="zone"><small>NOW ENTERING</small><b></b></div>
@@ -321,6 +323,7 @@ body.cruise #mission{display:none!important}
     <nav class="menu" id="menu">
       <button class="mi main" id="bPlay"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span><span class="tx"><b>FREE ROAM</b><small>Races · heists · drift park · 3 km of coast</small></span><kbd>ENTER</kbd></button>
       <button class="mi" id="bCruise"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14l-1.5-5.5A2 2 0 0 0 15.6 10H8.4a2 2 0 0 0-1.9 1.5z"/><circle cx="8" cy="17.5" r="1.8"/><circle cx="16" cy="17.5" r="1.8"/><path d="M3 21c3-1 5-1 9-1s6 0 9 1"/></svg></span><span class="tx"><b>CRUISE</b><small>No traffic, cops or jobs · just drive &amp; drift</small></span><kbd>K</kbd></button>
+      <button class="mi" id="bOnline"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5"/><path d="M14 15.5c.6-.3 1.3-.5 2-.5 3 0 6 2 6 5"/></svg></span><span class="tx"><b>ONLINE</b><small>Free roam with a friend · share a room code</small></span><kbd>O</kbd></button>
       <button class="mi" id="bGarageT"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-6h10v6M7 18h10"/></svg></span><span class="tx"><b>GARAGE</b><small>Buy supercars · upgrades · paint</small></span><kbd>G</kbd></button>
       <button class="mi" id="bLot"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="tx"><b>TEST LOT</b><small>Physics sandbox · try every car</small></span><kbd>L</kbd></button>
       <button class="mi" id="bCtrl"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></span><span class="tx"><b>CONTROLS</b><small>Keys, drift tricks &amp; shortcuts</small></span><kbd>C</kbd></button>
@@ -343,6 +346,12 @@ body.cruise #mission{display:none!important}
 
 <div class="overlay on boot" id="loading"><div class="ld"><div class="logo">DRIFT HEIST</div><div class="bar"><i></i></div><div class="tip" id="ldTip"><b>LOADING</b>Building Neon Coast…</div><div class="spin"></div></div></div>
 
+<div class="overlay" id="online"><div class="card panel" style="max-width:420px;text-align:center">
+  <h2>ONLINE</h2><p style="color:#b9b3d6;margin:6px 0 16px">Drive Neon Coast together. One of you hosts, the other joins with the code.</p>
+  <button class="btn" id="bHost">HOST A ROOM</button>
+  <div style="display:flex;gap:8px;margin:12px 0"><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" style="flex:1;text-transform:uppercase;text-align:center;font:800 20px Orbitron,sans-serif;letter-spacing:6px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px"><button class="btn" id="bJoin" style="width:auto;margin:0">JOIN</button></div>
+  <div id="mpStatus" style="min-height:22px;color:#00e5ff;font:700 12px Orbitron,sans-serif;letter-spacing:1px"></div>
+  <button class="btn" id="bOnlineX" style="margin-top:14px">BACK</button></div></div>
 <div class="overlay" id="pause"><div class="card panel">
   <h2>PAUSED</h2>
   <div class="tuneRow keys"><b>VOLUME</b><input type="range" id="sVol" min="0" max="1" step="0.05" value="0.8"><b>MUSIC</b><input type="range" id="sMus" min="0" max="1" step="0.05" value="0.5"></div>
@@ -365,28 +374,29 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=178"></script>
+<script src="js/physics.js?v=180"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=178"></script>
-<script src="js/carmodels.js?v=178"></script>
-<script src="js/fx.js?v=178"></script>
-<script src="js/wetfx.js?v=178"></script>
-<script src="js/audio.js?v=178"></script>
-<script src="js/spotify.js?v=178"></script>
-<script src="js/lot.js?v=178"></script>
-<script src="js/trees.js?v=178"></script>
-<script src="js/world.js?v=178"></script>
-<script src="js/nybuildings.js?v=178"></script>
-<script src="js/skyline.js?v=178"></script>
-<script src="js/props.js?v=178"></script>
-<script src="js/streetprops.js?v=178"></script>
-<script src="js/ai.js?v=178"></script>
-<script src="js/missions.js?v=178"></script>
-<script src="js/freeroam.js?v=178"></script>
-<script src="js/peds.js?v=178"></script>
-<script src="js/touch.js?v=178"></script>
-<script src="js/game.js?v=178"></script>
-<script src="js/garage.js?v=178"></script>
+<script src="js/models.js?v=180"></script>
+<script src="js/carmodels.js?v=180"></script>
+<script src="js/fx.js?v=180"></script>
+<script src="js/wetfx.js?v=180"></script>
+<script src="js/audio.js?v=180"></script>
+<script src="js/spotify.js?v=180"></script>
+<script src="js/lot.js?v=180"></script>
+<script src="js/trees.js?v=180"></script>
+<script src="js/world.js?v=180"></script>
+<script src="js/nybuildings.js?v=180"></script>
+<script src="js/skyline.js?v=180"></script>
+<script src="js/props.js?v=180"></script>
+<script src="js/streetprops.js?v=180"></script>
+<script src="js/ai.js?v=180"></script>
+<script src="js/missions.js?v=180"></script>
+<script src="js/freeroam.js?v=180"></script>
+<script src="js/peds.js?v=180"></script>
+<script src="js/multi.js?v=180"></script>
+<script src="js/touch.js?v=180"></script>
+<script src="js/game.js?v=180"></script>
+<script src="js/garage.js?v=180"></script>
 </body>
 </html>
