@@ -87,7 +87,7 @@ const CARS = {
     brake: 1.35, drive: { f: 0.32, r: 0.68 }, adapt: 0.25, hbGrip: 0.45, downforce: 1.1,
     rollGain: 0.0075, pitchGain: 0.006, springW: 12, springZ: 0.4, rideH: 0.23,
     dims: { len: 4.8, wid: 2.06, hgt: 1.1, wr: 0.355 },
-    gears: [0.18, 0.34, 0.51, 0.74, 1.0], maxRpm: 8800, idle: 950, sound: { cyl: 12, rough: 0.05, tone: 1.45 },
+    gears: [0.18, 0.34, 0.51, 0.74, 1.0], maxRpm: 8800, idle: 950, sound: { cyl: 12, rough: 0.05, tone: 1.1 },
     colors: ['#9be20e', '#ffc400', '#ff5a00', '#141416', '#7b2cff'], rim: 'ystar', oldRim: 'spoke', rimColor: '#1d1e22', caliper: '#ff6a00'
   },
   aero: {
