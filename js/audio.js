@@ -208,10 +208,10 @@ const A = DH.audio = {
     const sd = st.spec.sound, fire = st.rpm / 60 * sd.cyl * 0.5 * 2;
     const f = Math.max(18, fire);
     const fb = f; e.o1.frequency.setTargetAtTime(fb, t, 0.04); e.o2.frequency.setTargetAtTime(fb * 2, t, 0.04); e.o3.frequency.setTargetAtTime(fb * 0.5, t, 0.04);
-    // gear changes: a brief throttle cut (and a crackle when it's a hard, high-rev shift) going up, a blip going down
+    // gear changes: a brief throttle cut going up, a blip going down
     if (st.shiftN != null && st.shiftN !== this._shiftN) {
       if (this._shiftN != null) {
-        if (st.shiftDir > 0) { this.cutT = t + 0.09; if (st.throttle > 0.7 && st.rpm > st.spec.maxRpm * 0.6 && this.phys) this.phys.node.port.postMessage({ pop: 0.12 }); this.burst('lowpass', 220, 0.07, 0.05); }
+        if (st.shiftDir > 0) { this.cutT = t + 0.09; this.burst('lowpass', 220, 0.07, 0.05); }
         else this.blipT = t + 0.13;
       }
       this._shiftN = st.shiftN;
@@ -246,12 +246,13 @@ const A = DH.audio = {
       }
       w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (ph ? 0 : smp ? 0.15 : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
       // lifting off hard at high revs: crackle and pop on the overrun
-      if (w.thr > 0.6 && th < 0.15 && rf > 0.5) (ph ? ph.node : w.node).port.postMessage({ pop: 0.5 + rf * 0.5 });
+      const realLift = t >= (this.cutT || 0) + 0.05;   // the upshift's own throttle cut isn't a lift (it was setting off crackles on every gear change)
+      if (realLift && w.thr > 0.6 && th < 0.15 && rf > 0.5) (ph ? ph.node : w.node).port.postMessage({ pop: 0.5 + rf * 0.5 });
       // turbo: spool whistle rises with boost; dump valve hiss on a big lift
       const tb = sd.turbo || 0; w.boost += (th * rf - w.boost) * Math.min(1, dt * (th > w.boost ? 2.2 : 6));
       w.tb.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05); w.tbF.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05);
       w.tbG.gain.setTargetAtTime(tb * w.boost * w.boost * 0.018 * engOn, t, 0.05);
-      if (tb && w.thr > 0.55 && th < 0.1 && w.boost > 0.35) this.burst('bandpass', 2600, 0.45, 0.09 * tb * engOn, 0.9);
+      if (tb && realLift && w.thr > 0.55 && th < 0.1 && w.boost > 0.35) this.burst('bandpass', 2600, 0.45, 0.09 * tb * engOn, 0.9);
       w.thr = th; e.out.gain.setTargetAtTime(0, t, 0.05);
     } else e.out.gain.setTargetAtTime((0.07 + th * 0.09 + rf * 0.03) * engOn, t, 0.04);
     // tires
