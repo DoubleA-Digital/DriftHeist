@@ -50,7 +50,7 @@ class Mountains {
     let seed = 20261128; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     // 1D value noise around the ring (wraps), ridged for sharp peaks
     const noise = (n) => { const t = []; for (let i = 0; i < n; i++) t.push(rnd()); return x => { const i = Math.floor(x), f = x - i, a = t[((i % n) + n) % n], b = t[(((i + 1) % n) + n) % n], s = f * f * (3 - 2 * f); return a + (b - a) * s; }; };
-    const LAYERS = [{ r: 820, lo: 16, hi: 78, oct: 34, layer: 0 }, { r: 880, lo: 36, hi: 120, oct: 22, layer: 0.5 }, { r: 940, lo: 58, hi: 175, oct: 14, layer: 1 }];   // inside ~1 km: geometry past that never showed
+    const LAYERS = [{ r: 820, lo: 22, hi: 105, oct: 34, layer: 0 }, { r: 880, lo: 50, hi: 165, oct: 22, layer: 0.5 }, { r: 940, lo: 80, hi: 240, oct: 14, layer: 1 }];   // inside ~1 km: geometry past that never showed
     for (const L of LAYERS) {
       const N = 360, n1 = noise(L.oct), n2 = noise(L.oct * 3), n3 = noise(L.oct * 7), H = [];
       for (let i = 0; i <= N; i++) { const x = i / N; const ridge = 1 - Math.abs(n1(x * L.oct) * 2 - 1); const v = 0.55 * ridge * ridge + 0.3 * n2(x * L.oct * 3) + 0.15 * n3(x * L.oct * 7); H.push(L.lo + (L.hi - L.lo) * v); }
@@ -65,10 +65,15 @@ class Mountains {
         vertexShader: 'attribute float k; attribute float sh; varying float vK; varying float vSh; varying float vY; void main(){ vK=k; vSh=sh; vY=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
         fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax, fogMul; varying float vK; varying float vSh; varying float vY;
           void main(){ float t = clamp(vY / hmax, 0.0, 1.0);
-            vec3 rock = mix(vec3(0.20, 0.25, 0.30), vec3(0.055, 0.035, 0.10), night) * vSh;
-            vec3 c = mix(rock, hor, 0.28 + 0.42 * layer);                                   // farther ranges sink into the haze
-            float snow = smoothstep(0.62, 0.86, t) * (0.35 + 0.65 * layer) * (1.0 - night * 0.75);
-            c = mix(c, mix(vec3(0.93, 0.95, 1.0), hor, 0.35 + 0.25 * layer) * (0.7 + 0.3 * vSh), snow);
+            // dusk/night skies are bright at the horizon, so the ranges read as dark layered silhouettes: the nearest darkest
+            vec3 rock = mix(vec3(0.16, 0.17, 0.24), vec3(0.035, 0.03, 0.075), night) * vSh;
+            vec3 c = mix(rock, hor, 0.1 + 0.32 * layer);                                    // farther ranges sink a little into the haze
+            float snow = smoothstep(0.58, 0.82, t) * (0.45 + 0.55 * layer) * (1.0 - night * 0.45);
+            vec3 snowCol = mix(mix(vec3(1.0, 0.78, 0.72), vec3(0.62, 0.72, 1.0), night), hor, 0.25 + 0.2 * layer);   // pink alpenglow at dusk, cold moonlight at night
+            c = mix(c, snowCol * (0.65 + 0.35 * vSh), snow);
+            // thin glowing rim along each ridge line, lit by the sky behind it
+            float rim = smoothstep(0.985, 1.0, vK) * (0.6 + 0.4 * layer);
+            c += hor * rim * (0.5 + 0.4 * night);
             c = mix(hor * fogMul, c, smoothstep(-20.0, hmax * 0.45, vY));                       // base dissolves into the fog colour
             gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -9; this.group.add(mesh);
