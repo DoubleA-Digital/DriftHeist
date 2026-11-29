@@ -96,17 +96,31 @@ const A = DH.audio = {
       w.tb = c.createOscillator(); w.tb.type = 'sine'; w.tbF = c.createBiquadFilter(); w.tbF.type = 'bandpass'; w.tbF.Q.value = 8; w.tbG = c.createGain(); w.tbG.gain.value = 0;
       w.tb.connect(w.tbF); w.tbF.connect(w.tbG); w.tbG.connect(this.sfx); w.tb.start();
       w.boost = 0; w.thr = 0; w.id = null; this.eng.out.gain.value = 0;
-      return c.audioWorklet.addModule('js/enginephys.worklet.js?v=150').then(() => { this.physOk = true; });
+      return c.audioWorklet.addModule('js/enginephys.worklet.js?v=152').then(() => { this.physOk = true; });
     }).catch(() => {});
   },
   // ---- physically modelled engines (js/enginephys.worklet.js): cylinders, valves and exhaust pipes simulated as waveguides, so the
   // note follows rpm and load the way a real engine does with nothing stretched or looped. Lengths are in samples at 44.1 kHz.
-  PHYS_ENGINES: {
-    furia: { cylinders: 12, banks: 2, intakeWaveguideLength: 100, exhaustWaveguideLength: 100, extractorWaveguideLength: 100,
+  PHYS_ENGINES: (() => {
+    const base = { intakeWaveguideLength: 100, exhaustWaveguideLength: 100, extractorWaveguideLength: 100,
       intakeOpenReflectionFactor: 0.01, intakeClosedReflectionFactor: 0.95, exhaustOpenReflectionFactor: 0.01, exhaustClosedReflectionFactor: 0.95,
       ignitionTime: 0.016, straightPipeWaveguideLength: 128, straightPipeReflectionFactor: 0.01, mufflerElementsLength: [10, 15, 20, 25], action: 0.1,
-      outletWaveguideLength: 5, outletReflectionFactor: 0.01, jitter: 0.04, mix: { intake: 0.06, block: 0.9, outlet: 1.1, gain: 0.3 } }
-  },
+      outletWaveguideLength: 5, outletReflectionFactor: 0.01, jitter: 0.04, mix: { intake: 0.06, block: 0.9, outlet: 1.1, gain: 0.3 } };
+    const e = (o, mix) => Object.assign({}, base, o, { mix: Object.assign({}, base.mix, mix) });
+    const crossV8 = { cylinders: 8, banks: 2, bankOrder: [0, 1, 0, 0, 1, 0, 1, 1], jitter: 0.06 };
+    return {
+      furia: e({ cylinders: 12, banks: 2 }),                                                                     // Lamborghini V12
+      velox: e({ cylinders: 8, banks: 2, exhaustWaveguideLength: 90, straightPipeWaveguideLength: 110 }),      // Ferrari flat-plane V8: even, howling
+      aero: e({ cylinders: 8, banks: 2, exhaustWaveguideLength: 95, straightPipeWaveguideLength: 120 }, { outlet: 1.0 }),   // McLaren twin-turbo V8
+      bulldog: e({ cylinders: 6, banks: 1, exhaustWaveguideLength: 110, straightPipeWaveguideLength: 140 }),   // BMW straight six: smooth
+      vireo: e({ cylinders: 6, banks: 2, exhaustWaveguideLength: 105, straightPipeWaveguideLength: 135 }),     // GT-R twin-turbo V6
+      rhino: e({ cylinders: 6, banks: 2, exhaustWaveguideLength: 130, straightPipeWaveguideLength: 170, jitter: 0.06 }),   // Raptor V6 truck: deeper
+      courier: e({ cylinders: 4, banks: 1, exhaustWaveguideLength: 140, straightPipeWaveguideLength: 180, ignitionTime: 0.03, jitter: 0.08 },
+        { block: 1.3, outlet: 0.8, gain: 0.16 }),                                                                            // diesel van: clattery block, soft exhaust
+      cruiser: e(Object.assign({ exhaustWaveguideLength: 125, straightPipeWaveguideLength: 160 }, crossV8)),  // police: muscle V8 burble
+      interceptor: e(Object.assign({ exhaustWaveguideLength: 115, straightPipeWaveguideLength: 150 }, crossV8))
+    };
+  })(),
   usePhysFor(spec) {
     const cfg = this.PHYS_ENGINES[spec.id], cur = this.phys;
     if (cur && cur.id === spec.id) return;
@@ -129,7 +143,7 @@ const A = DH.audio = {
     v8: { spread: 0.9, layers: [['v8_idle', 71], ['v8_mid', 184], ['v8_high', 437]] },
     i6: { layers: [['i6_idle', 69], ['i6_low', 112], ['i6_mid', 166], ['i6_high', 272]] }
   },
-  CAR_SAMPLES: { velox: 'v8', aero: 'v8', bulldog: 'i6', vireo: 'i6', rhino: 'i6' },
+  CAR_SAMPLES: {},   // every car now uses a physically modelled engine (PHYS_ENGINES); the recorded sets above are unused, kept so a car can be switched back
   _sets: {},
   loadSampleSet(name) {
     if (this._sets[name]) return this._sets[name];

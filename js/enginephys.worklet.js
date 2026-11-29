@@ -91,7 +91,8 @@ class PhysEngine extends AudioWorkletProcessor {
     if (!p.cylinders) return;
     const nb = p.banks || 1;
     this.cylinders = []; this.cylInv = 1 / p.cylinders;
-    for (let i = 0; i < p.cylinders; i++) { const c = new Cylinder(p); c.bank = i % nb; this.cylinders.push(c); }   // banks fire alternately
+    // banks fire alternately unless bankOrder gives the bank for each firing slot (a cross-plane V8 goes L R L L R L R R: the burble)
+    for (let i = 0; i < p.cylinders; i++) { const c = new Cylinder(p); c.bank = p.bankOrder ? p.bankOrder[i % p.bankOrder.length] : i % nb; this.cylinders.push(c); }
     this.banks = [];
     for (let b = 0; b < nb; b++) this.banks.push({
       pipe: new Waveguide(len(p.straightPipeWaveguideLength + b * 7), p.straightPipeReflectionFactor, p.straightPipeReflectionFactor),   // slightly unequal pipe lengths
