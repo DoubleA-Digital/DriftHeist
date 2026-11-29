@@ -100,7 +100,7 @@ class Missions {
     const fn = { race: 'startRace', drift: 'startDrift', deliv: 'startDeliv', getaway: 'startGetaway' }[m.sub]; this[fn](m);
   }
   fail(why) { if (!this.active) return; const a = this.active; this.G.msg('MISSION FAILED: ' + why, '#ff3b4a', true); A.bad(); this.endMission(); this.cd = 4; }
-  win(cash, why) { const a = this.active; this.G.addCash(cash, why || 'MISSION COMPLETE'); this.G.msg('MISSION COMPLETE', '#7dff9a', true); A.good(); this.G.save.done[a.def.id] = (this.G.save.done[a.def.id] || 0) + 1; this.G.saveNow(); this.endMission(); this.cd = 4; }
+  win(cash, why) { const a = this.active; { const cs = this.G.save.career || (this.G.save.career = { step: 0, n: {} }); cs.n[a.type] = (cs.n[a.type] || 0) + 1; } this.G.addCash(cash, why || 'MISSION COMPLETE'); this.G.msg('MISSION COMPLETE', '#7dff9a', true); A.good(); this.G.save.done[a.def.id] = (this.G.save.done[a.def.id] || 0) + 1; this.G.saveNow(); this.endMission(); this.cd = 4; }
   endMission() {
     const G = this.G, a = this.active; if (!a) return;
     if (a.vis) a.vis.forEach(v => { this.grp.remove(v); }); if (a.cleanup) a.cleanup();

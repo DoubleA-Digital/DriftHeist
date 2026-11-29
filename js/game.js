@@ -660,6 +660,7 @@ function frame(now) {
   G.wind = G.wind || new THREE.Vector3(); G.wind.set(-ph.vx, 0, -ph.vz);
   rainFx.update(G.time, camera, G.rain, G.wind, null);
   wetFx.update(rdt, G);
+  if (G.peds) G.peds.update(Math.min(rdt, 0.05), G);
   updateHud(rdt); tele();
   // audio
   if (A.ready) {
@@ -765,6 +766,7 @@ G.startCity = function () {
       $('stars').style.display = 'none'; document.body.classList.add('cruise');
     }
     G.applyQuality();
+    if (!G.peds) G.peds = new DH.Pedestrians(scene, w);
     $('cash').textContent = '$' + G.save.cash.toLocaleString(); G.cashShown = G.save.cash; ld.style.opacity = 0; G.paused = false;
     if (G._toGarage) { G._toGarage = false; G.garageFromTitle = true; G.openGarage(); }
     G.revealLoading();
@@ -856,6 +858,28 @@ function passBys(ph) {
     A.passBy(clamp(rv / 60, 0.05, 0.4) * (1 - Math.sqrt(d2) / 12), clamp((dx * cy - dz * sy) / 6, -1, 1), rv);
   }
 }
+// ---- career: ten goals in order, each paying out and unlocking the next; the current one sits under the cash readout
+const CAREER = [
+  ['STREET ROOKIE', 'Win a street race', s => s.n.race || 0, 1, 1000],
+  ['COURIER', 'Finish 2 deliveries', s => s.n.deliv || 0, 2, 1500],
+  ['SLIPPERY', 'Escape a police chase', () => G.save.stats.escapes || 0, 1, 2000],
+  ['SIDEWAYS', 'Drift 25,000 points in total', () => G.save.stats.drift || 0, 25000, 2500],
+  ['WHEELMAN', 'Pull off a getaway', s => s.n.getaway || 0, 1, 3000],
+  ['AIRTIME', 'Land 5 stunt jumps', () => G.save.stats.jumps || 0, 5, 3500],
+  ['DRIFT KING', 'Win 2 drift challenges', s => s.n.drift || 0, 2, 4500],
+  ['FAST & LOOSE', 'Win 4 street races', s => s.n.race || 0, 4, 6000],
+  ['MOST WANTED', 'Escape the police 4 times', () => G.save.stats.escapes || 0, 4, 8000],
+  ['LEGEND OF NEON COAST', 'Pull off 3 getaways', s => s.n.getaway || 0, 3, 15000]
+];
+G.careerTick = function () {
+  const cs = G.save.career || (G.save.career = { step: 0, n: {} }), el = $('career'); if (!el) return;
+  if (G.cruise || cs.step >= CAREER.length) { el.style.display = cs.step >= CAREER.length && !G.cruise ? '' : 'none'; if (cs.step >= CAREER.length) el.innerHTML = '<b>CAREER COMPLETE</b><small>LEGEND OF NEON COAST</small>'; return; }
+  const [name, desc, f, goal, pay] = CAREER[cs.step], v = Math.min(goal, f(cs));
+  if (v >= goal) { cs.step++; G.addCash(pay, 'CAREER: ' + name); G.msg('CAREER · ' + name, '#ffd23a', true); A.good && A.good(); G.saveNow && G.saveNow(); return G.careerTick(); }
+  const html = `<b>CAREER ${cs.step + 1}/${CAREER.length} · ${name}</b><small>${desc} · ${goal > 100 ? v.toLocaleString() + ' / ' + goal.toLocaleString() : v + ' / ' + goal} · $${pay.toLocaleString()}</small>`;
+  if (el._h !== html) { el.innerHTML = html; el._h = html; } el.style.display = '';
+};
+setInterval(() => { if (G.mode === 'city' && G.save) G.careerTick(); }, 1000);
 // ---- smooth start: the loading screen (pure CSS, animates on the compositor even while scripts are busy) stays up until
 // the city, car models and building sets have loaded and settled, then the shaders are compiled under it before it fades out
 G.revealLoading = function (after) {
