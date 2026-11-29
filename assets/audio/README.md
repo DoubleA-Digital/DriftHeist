@@ -9,5 +9,5 @@ The game uses short loops cut from these recordings (`engines/loops/`). The full
 The COURIER and the police cars use the synthesized engine (js/audio.js).
 
 ## Lamborghini (FURIA) engine loops — `engines/oga/`
-"racing car engine sound loops" (loop_0 … loop_5) from OpenGameArt, CC0: https://opengameart.org/content/racing-car-engine-sound-loops
+"racing car engine sound loops" (loop_1 … loop_5; loop_0 is not used) from OpenGameArt, CC0: https://opengameart.org/content/racing-car-engine-sound-loops
 Steady-rpm loops; the game crossfades the two nearest to the current rpm.

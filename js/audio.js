@@ -106,10 +106,12 @@ const A = DH.audio = {
   SAMPLE_SETS: {
     v8: { spread: 0.9, layers: [['v8_idle', 71], ['v8_mid', 184], ['v8_high', 437]] },
     i6: { layers: [['i6_idle', 69], ['i6_low', 112], ['i6_mid', 166], ['i6_high', 272]] },
-    // OpenGameArt 'racing car engine sound loops' (CC0): purpose-made steady-rpm loops. f = engine-cycle rate (rpm/120), so order 1.
-    // pair: only the two loops either side of the current rpm play, crossfaded (they sit close together, blending more would comb)
-    race: { dir: 'oga', ext: 'wav', xf: 0.012, order: 1, pair: true, rate: [0.45, 2.2],
-      layers: [['loop_0', 21.7], ['loop_1_0', 61.6], ['loop_2_0', 65.2], ['loop_3_0', 68.9], ['loop_4_0', 72.5], ['loop_5_0', 76.6]] }
+    // OpenGameArt 'racing car engine sound loops' (CC0): purpose-made steady-rpm loops, f = measured engine-cycle rate (Hz).
+    // They only span the top of the rev range, so curve maps rpm onto them gently: fT = curve[0] * (rpm / maxRpm) ^ curve[1]
+    // (redline = the top loop at natural speed, low revs = the bottom loop slowed down, deep rather than chipmunk-high).
+    // pair: only the two loops either side of fT play, crossfaded (they sit close together, blending more would comb)
+    race: { dir: 'oga', ext: 'wav', xf: 0.012, pair: true, curve: [78, 0.5], rate: [0.45, 1.1],
+      layers: [['loop_1_0', 61.6], ['loop_2_0', 65.2], ['loop_3_0', 68.9], ['loop_4_0', 72.5], ['loop_5_0', 76.6]] }
   },
   CAR_SAMPLES: { furia: 'race', velox: 'v8', aero: 'v8', bulldog: 'i6', vireo: 'i6', rhino: 'i6' },
   _sets: {},
@@ -117,7 +119,7 @@ const A = DH.audio = {
     if (this._sets[name]) return this._sets[name];
     const c = this.ctx, S = this.SAMPLE_SETS[name];
     const one = ([file, f]) => fetch('assets/audio/engines/' + (S.dir || 'loops') + '/' + file + '.' + (S.ext || 'mp3')).then(r => r.arrayBuffer()).then(ab => c.decodeAudioData(ab)).then(b => ({ buf: this.makeLoop(b, S.xf), f }));
-    return (this._sets[name] = Promise.all(S.layers.map(one)).then(layers => ({ order: S.order, spread: S.spread || 0.62, pair: S.pair, rate: S.rate || [0.55, 1.8], layers })).catch(() => null));
+    return (this._sets[name] = Promise.all(S.layers.map(one)).then(layers => ({ order: S.order, spread: S.spread || 0.62, pair: S.pair, curve: S.curve, rate: S.rate || [0.55, 1.8], layers })).catch(() => null));
   },
   // seamless loop: crossfade the tail back over the head, then normalise loudness so every set sits at the same level
   makeLoop(b, xf = 0.07) {
@@ -179,7 +181,7 @@ const A = DH.audio = {
       // recorded layers on top when this car has a set; the synth then just adds pulse detail and the overrun pops underneath
       const smp = this.smp;
       if (smp) {
-        const fT = Math.max(15, st.rpm) * (smp.set.order || sd.cyl) / 120;
+        const cv = smp.set.curve, fT = cv ? cv[0] * Math.pow(clamp(st.rpm / st.spec.maxRpm, 0.05, 1.05), cv[1]) : Math.max(15, st.rpm) * (smp.set.order || sd.cyl) / 120;
         // each loop's weight falls off with how far it would have to be sped up / slowed down (log scale); power-normalised
         const ws = smp.set.pair ? this.pairWeights(smp.L, fT) : smp.L.map(L => { const oct = Math.abs(Math.log2(fT / L.f)); return Math.max(0, 1 - oct / smp.set.spread); });
         if (!ws.some(x => x > 0)) { let bi = 0, bd = 1e9; smp.L.forEach((L, i) => { const d = Math.abs(Math.log2(fT / L.f)); if (d < bd) { bd = d; bi = i; } }); ws[bi] = 1; }
