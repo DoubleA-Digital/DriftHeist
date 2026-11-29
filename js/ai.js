@@ -34,15 +34,26 @@ DH.findPath = findPath;
 
 // ---------------- Traffic ----------------
 class Traffic {
-  constructor(G, world) { this.G = G; this.w = world; this.cars = []; this.t = 0; this.max = 34; this.nm = 0; this.nmT = 0; this.edgesW = world.edges.filter(e => e.kind !== 'dirt'); this.totLen = this.edgesW.reduce((s, e) => s + e.len, 0); }
+  constructor(G, world) { if (DH.loadTrafficModels) DH.loadTrafficModels();   // real car / bus models (trafficmodels.js)
+    this.G = G; this.w = world; this.cars = []; this.t = 0; this.max = 34; this.nm = 0; this.nmT = 0; this.edgesW = world.edges.filter(e => e.kind !== 'dirt'); this.totLen = this.edgesW.reduce((s, e) => s + e.len, 0); }
   spawn() {
     const G = this.G, w = this.w, ph = G.player.phys; let r = Math.random() * this.totLen, e = this.edgesW[0]; for (const q of this.edgesW) { r -= q.len; if (r <= 0) { e = q; break; } }
     const dir = Math.random() < 0.5 ? 1 : -1, s = Math.random() * e.len, lane = Math.floor(Math.random() * e.lanes), P = {}; lanePoint(e, s, dir, lane, P);
     const dx = P.x - ph.x, dz = P.z - ph.z, d = Math.hypot(dx, dz); if (d < 100 || d > 360) return;
     const cf = G.camera.getWorldDirection(new THREE.Vector3()); if (d < 230 && (dx * cf.x + dz * cf.z) / d > 0.15) return;
     for (const c of this.cars) if ((c.x - P.x) ** 2 + (c.z - P.z) ** 2 < 150) return;
-    const kinds = e.kind === 'hwy' ? ['sedan', 'sedan', 'suv', 'truck', 'hatch', 'bus'] : ['sedan', 'hatch', 'sedan', 'suv', 'hatch', 'bus', 'truck'], kind = kinds[Math.floor(Math.random() * kinds.length)], k = DH.TRAFFIC_KINDS[kind];
-    const mesh = new THREE.Mesh(DH.trafficGeo(kind, TCOLORS[Math.floor(Math.random() * TCOLORS.length)]), DH.trafficMat); const blob = DH.shadowBlob(k.len, k.wid); mesh.add(blob); G.scene.add(mesh);
+    let kind, k, mesh;
+    const RM = DH.trafficModels;
+    if (RM && RM.length) {
+      // real models: mostly everyday cars, the odd city bus (fewer on the highway)
+      const buses = RM.filter(m => m.bus), cars = RM.filter(m => !m.bus), m = buses.length && Math.random() < (e.kind === 'hwy' ? 0.05 : 0.1) ? buses[0] : cars[Math.floor(Math.random() * cars.length)];
+      kind = m.bus ? 'bus' : m.name; k = { len: m.dims.len, wid: m.dims.wid, h: m.dims.hgt, mass: m.mass, spd: m.spd };
+      mesh = new THREE.Mesh(m.geo, m.mats);
+    } else {
+      const kinds = e.kind === 'hwy' ? ['sedan', 'sedan', 'suv', 'truck', 'hatch', 'bus'] : ['sedan', 'hatch', 'sedan', 'suv', 'hatch', 'bus', 'truck']; kind = kinds[Math.floor(Math.random() * kinds.length)]; k = DH.TRAFFIC_KINDS[kind];
+      mesh = new THREE.Mesh(DH.trafficGeo(kind, TCOLORS[Math.floor(Math.random() * TCOLORS.length)]), DH.trafficMat);
+    }
+    const blob = DH.shadowBlob(k.len, k.wid); mesh.add(blob); G.scene.add(mesh);
     const c = { isTraffic: true, kind, dims: { len: k.len, wid: k.wid, hgt: k.h }, mass: k.mass, Iz: k.mass * Math.pow(0.3 * k.len, 2), e, dir, lane, s, x: P.x, z: P.z, y: 0, yaw: Math.atan2(P.dx, P.dz), vx: 0, vz: 0, yawRate: 0, speed: Math.min(e.speed * k.spd, 12), cruise: e.speed * k.spd * (0.8 + Math.random() * 0.35), state: 'drive', mesh, next: null, lat: 0, px: P.x, pz: P.z, pyaw: 0, age: 0, nm: 99, hit: false, honkT: 0 };
     c.pyaw = c.yaw; c.vx = Math.sin(c.yaw) * c.speed; c.vz = Math.cos(c.yaw) * c.speed;
     c.onHit = info => { if (c.state === 'drive') { c.state = 'crashed'; c.crashT = 0; } c.hit = true; };
