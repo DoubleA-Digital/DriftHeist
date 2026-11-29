@@ -261,6 +261,15 @@ $('sVol').oninput = e => { A.setVol(+e.target.value); G.save.set.vol = +e.target
 $('sMus').oninput = e => { A.setMusicVol(+e.target.value); G.save.set.mus = +e.target.value; };
 $('sShadow').onchange = e => { G.save.set.shadow = e.target.checked; };
 $('sBlur').onchange = e => { G.save.set.blur = e.target.checked; };
+// graphics preset: AUTO adapts to the frame rate; LOW/MEDIUM/HIGH are fixed (resolution, shadows, draw distance, traffic)
+const QUAL = { low: { pr: 1, shadow: false, draw: 520, traffic: 16 }, med: { pr: 1.25, shadow: true, draw: 680, traffic: 26 }, high: { pr: 1.75, shadow: true, draw: 800, traffic: 34 } };
+G.applyQuality = function () {
+  const q = G.save.set.q || 'auto', Q = QUAL[q]; $('sQual').value = q;
+  if (!Q) { G.drawDist = 800; G.noShadow = false; G.quality = 1; return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr)); resize(); G.noShadow = !Q.shadow; G.drawDist = Q.draw; G.quality = 1;
+  if (G.traffic && !G.cruise) G.traffic.max = Q.traffic;
+};
+$('sQual').onchange = e => { G.save.set.q = e.target.value; G.applyQuality(); writeSave(); };
 $('sTune').onchange = e => $('tune').classList.toggle('on', e.target.checked);
 
 // ---------------- player ----------------
@@ -454,7 +463,7 @@ function updateCamera(dt, rs) {
   }
   const gh = G.world.groundAt(px, pz) + 0.9; if (py < gh) py = gh;
   // shake
-  G.shakeAmt *= Math.exp(-dt * 4.5); const sh = G.shakeAmt * 0.35 + clamp(spd / 80, 0, 1) * 0.015 + (ph.nitroActive ? 0.03 : 0);
+  G.shakeAmt *= Math.exp(-dt * 4.5); const sh = G.shakeAmt * 0.35 + clamp(spd / 80, 0, 1) * 0.015 + clamp((spd - 50) / 30, 0, 1) * 0.04 + (ph.nitroActive ? 0.03 : 0);   // wind buffeting past ~180 km/h
   const t = G.time * 38; px += Math.sin(t * 1.7) * sh; py += Math.cos(t * 2.3) * sh * 0.7; pz += Math.sin(t * 1.3 + 2) * sh;
   if (!G.camPos) G.camPos = new THREE.Vector3(px, py, pz);
   const kp = mode >= 2 ? 1 : 1 - Math.exp(-dt * 16);
@@ -653,7 +662,8 @@ function frame(now) {
   // audio
   if (A.ready) {
     const sir = G.world.sirenInfo ? G.world.sirenInfo(camera) : { vol: 0, pan: 0 };
-    A.update(rdt, { rpm: ph.rpm, throttle: ph.throttleOut, speed: ph.speed, maxSpeed: ph.spec.topSpeed, slipF: ph.slipF, slipR: ph.slipR, surf: ph.surfR, wheelSpin: ph.wheelSpin, nitro: ph.nitroActive, rain: G.rain, spec: ph.spec, sirenVol: sir.vol, sirenPan: sir.pan, wanted: G.wanted || 0, airborne: !ph.grounded, engineVol: G.paused ? 0 : 1 });
+    A.update(rdt, { rpm: ph.rpm, throttle: ph.throttleOut, speed: ph.speed, maxSpeed: ph.spec.topSpeed, slipF: ph.slipF, slipR: ph.slipR, surf: ph.surfR, wheelSpin: ph.wheelSpin, nitro: ph.nitroActive, rain: G.rain, spec: ph.spec, sirenVol: sir.vol, sirenPan: sir.pan, wanted: G.wanted || 0, airborne: !ph.grounded, engineVol: G.paused ? 0 : 1, shiftN: ph.shiftN, shiftDir: ph.shiftDir, enclosed: enclosure(ph) });
+    passBys(ph);
   }
   // post
   const speedF = clamp((ph.speed - 28) / 45, 0, 1), blurOn = G.save.set.blur;
@@ -705,7 +715,7 @@ function renderTitle(dt) {
   post.render(scene, camera, TT.leave * 0.9, 0.0025 + TT.leave * 0.02, 0.5, 0, null, 1.25, 0.5);
 }
 function autoQuality() {
-  if (G.mode === 'title' || G.paused) return;
+  if (G.mode === 'title' || G.paused || (G.save.set.q && G.save.set.q !== 'auto')) return;
   // a browser frame cap (e.g. Chrome Energy Saver locks to 30 Hz) gives perfectly even ~33 ms frames: not our slowness, keep quality
   const FI = G.fi || [], m = FI.reduce((a, b) => a + b, 0) / (FI.length || 1), sd = Math.sqrt(FI.reduce((a, b) => a + (b - m) * (b - m), 0) / (FI.length || 1));
   if (FI.length >= 30 && Math.abs(m - 33.33) < 1.2 && sd < 1.5) { lowFpsT = 0; return; }
@@ -752,6 +762,7 @@ G.startCity = function () {
       for (const m of M.markers.slice()) if (['race', 'drift', 'deliv', 'getaway'].includes(m.sub)) { if (m.vis) M.grp.remove(m.vis); M.markers.splice(M.markers.indexOf(m), 1); }
       $('stars').style.display = 'none'; document.body.classList.add('cruise');
     }
+    G.applyQuality();
     $('cash').textContent = '$' + G.save.cash.toLocaleString(); G.cashShown = G.save.cash; ld.style.opacity = 0; G.paused = false;
     if (G._toGarage) { G._toGarage = false; G.garageFromTitle = true; G.openGarage(); }
     G.revealLoading();
@@ -823,6 +834,26 @@ G.clearTitle = function () { G.titleCleared = true; G.titleObjs.forEach(o => sce
 const _startLot = G.startLot, _startCity = G.startCity;
 G.startLot = function () { G.clearTitle(); _startLot(); };
 G.startCity = function () { G.clearTitle(); _startCity(); };
+// how boxed-in the car is (0 open road .. 1 street canyon / tunnel): share of 8 directions with a wall within 24 m, for the echo
+const _encl = { t: 0, v: 0, list: [] };
+function enclosure(ph) {
+  _encl.t -= 1; if (_encl.t > 0) return _encl.v; _encl.t = 10;   // every 10 frames is plenty
+  const L = _encl.list; L.length = 0; G.world.statics(ph.x, ph.z, 24, L); let hit = 0;
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, dx = Math.sin(a), dz = Math.cos(a);
+    for (const b of L) { if (b.kind !== 'wall' && b.kind !== 'bld' && b.kind !== 'building') continue; let found = false;
+      for (let r = 4; r <= 24; r += 4) { const x = ph.x + dx * r, z = ph.z + dz * r; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { found = true; break; } }
+      if (found) { hit++; break; } } }
+  _encl.v = hit / 8; return _encl.v;
+}
+// traffic going past close and fast gets a whoosh, panned left/right
+function passBys(ph) {
+  const T = G.traffic; if (!T || !T.cars) return; const sy = Math.sin(ph.yaw), cy = Math.cos(ph.yaw);
+  for (const c of T.cars) {
+    const dx = c.x - ph.x, dz = c.z - ph.z, d2 = dx * dx + dz * dz; if (d2 > 100) { c._near = false; continue; }
+    const rv = Math.hypot(c.vx - ph.vx, c.vz - ph.vz); if (c._near || rv < 14) continue; c._near = true;
+    A.passBy(clamp(rv / 60, 0.05, 0.4) * (1 - Math.sqrt(d2) / 12), clamp((dx * cy - dz * sy) / 6, -1, 1), rv);
+  }
+}
 // ---- smooth start: the loading screen (pure CSS, animates on the compositor even while scripts are busy) stays up until
 // the city, car models and building sets have loaded and settled, then the shaders are compiled under it before it fades out
 G.revealLoading = function (after) {

@@ -14,6 +14,13 @@ const A = DH.audio = {
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -16; this.comp.knee.value = 20; this.comp.ratio.value = 8; this.comp.attack.value = 0.004; this.comp.release.value = 0.18;
     this.comp.connect(this.master); this.master.connect(c.destination);
     this.sfx = c.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.comp);
+    // street echo: everything the car makes bounces off building walls; the send rises between tall buildings and in tunnels
+    this.verb = c.createConvolver(); this.verbSend = c.createGain(); this.verbSend.gain.value = 0;
+    { const len = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) { const tt = i / c.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-tt * 4.2) * 0.5; }
+        for (const [dl, a] of [[0.045, 0.7], [0.083, 0.5], [0.131, 0.35], [0.19, 0.22]]) { const k = Math.floor((dl + ch * 0.007) * c.sampleRate); d[k] += a; d[k + 1] -= a * 0.6; } }   // slap-back from the facades
+      this.verb.buffer = ir; }
+    this.sfx.connect(this.verbSend); this.verbSend.connect(this.verb); this.verb.connect(this.comp);
     this.musicBus = c.createGain(); this.musicBus.gain.value = this.musicVol * 0.35; this.musicBus.connect(this.comp);
     // noise buffer
     const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0);
@@ -201,9 +208,18 @@ const A = DH.audio = {
     const sd = st.spec.sound, fire = st.rpm / 60 * sd.cyl * 0.5 * 2;
     const f = Math.max(18, fire);
     const fb = f; e.o1.frequency.setTargetAtTime(fb, t, 0.04); e.o2.frequency.setTargetAtTime(fb * 2, t, 0.04); e.o3.frequency.setTargetAtTime(fb * 0.5, t, 0.04);
-    const th = st.throttle, rf = st.rpm / st.spec.maxRpm;
+    // gear changes: a brief throttle cut (and a crackle when it's a hard, high-rev shift) going up, a blip going down
+    if (st.shiftN != null && st.shiftN !== this._shiftN) {
+      if (this._shiftN != null) {
+        if (st.shiftDir > 0) { this.cutT = t + 0.09; if (st.throttle > 0.7 && st.rpm > st.spec.maxRpm * 0.6 && this.phys) this.phys.node.port.postMessage({ pop: 0.12 }); this.burst('lowpass', 220, 0.07, 0.05); }
+        else this.blipT = t + 0.13;
+      }
+      this._shiftN = st.shiftN;
+    }
+    const th = t < (this.cutT || 0) ? 0.03 : t < (this.blipT || 0) ? 1 : st.throttle, rf = st.rpm / st.spec.maxRpm;
     e.lp.frequency.setTargetAtTime(260 + th * 1100 + rf * 1500 * sd.tone, t, 0.05);
     e.lfo.frequency.setTargetAtTime(Math.max(6, fire * 0.25), t, 0.05); e.lfoG.gain.setTargetAtTime(sd.rough * 0.025, t, 0.1);
+    this.verbSend.gain.setTargetAtTime((st.enclosed || 0) * 0.45, t, 0.4);
     const engOn = (st.engineOn === false ? 0 : 1) * (st.engineVol == null ? 1 : st.engineVol), w = this.weng;
     if (w) {
       if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); this.useSamplesFor(st.spec); this.usePhysFor(st.spec); }
@@ -287,6 +303,14 @@ const A = DH.audio = {
   click() { this.tone('square', 600, 300, 0.05, 0.06); },
   horn(pan) { this.tone('square', 392, null, 0.3, 0.08, 0, pan); this.tone('square', 494, null, 0.3, 0.06, 0, pan); },
   whoosh() { this.burst('bandpass', 1200, 0.5, 0.2, 0.7); },
+  // a car going past: a quick Doppler-ish noise sweep, louder the closer and faster it passes
+  passBy(vol, pan, speed) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, n = this.noise(), f = c.createBiquadFilter(), g = c.createGain(), d = 0.55;
+    f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(500 + speed * 22, t); f.frequency.exponentialRampToValueAtTime(220 + speed * 6, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    n.connect(f); f.connect(g); let out = g; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), t); p.pan.linearRampToValueAtTime(clamp(-pan, -1, 1), t + d); g.connect(p); out = p; }
+    out.connect(this.sfx); n.start(t); n.stop(t + d + 0.05);
+  },
   thunder() { this.burst('lowpass', 180, 2.2, 0.5, 0.5); },
   land(p) { this.tone('sine', 90, 35, 0.3, 0.35 * clamp(p, 0.2, 1)); this.burst('lowpass', 400, 0.2, 0.2 * clamp(p, 0.2, 1)); },
   shift() { this.burst('bandpass', 1500, 0.06, 0.05, 2); },

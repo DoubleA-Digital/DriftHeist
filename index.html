@@ -4,7 +4,7 @@
 <script>
 // GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
 // version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
-(function () { var BUILD = '165';
+(function () { var BUILD = '166';
   fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
     v = (v || '').trim(); if (!v || v === BUILD) return;
     try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
@@ -125,6 +125,7 @@ input[type=checkbox]:checked{background:var(--pink);box-shadow:0 0 12px rgba(255
 #loading.done .bar i{animation:none;transform:scaleX(1);transition:transform .3s}
 #loading.boot{animation:none}#loading.boot .bar i{animation-duration:7s}
 #loading .bar i,#loading .spin{will-change:transform}
+#sQual{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 10px;font:700 12px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer}#sQual option{background:#120a26}
 @keyframes load{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
 #loading .tip{font-size:16px;letter-spacing:1px;color:#b9b3d6;min-height:24px}#loading .tip b{color:var(--amber);font-family:Orbitron;font-size:12px;letter-spacing:3px;margin-right:8px}
 #loading .spin{width:34px;height:34px;margin:18px auto 0;border:3px solid rgba(255,255,255,.12);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -319,7 +320,7 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="pause"><div class="card panel">
   <h2>PAUSED</h2>
   <div class="tuneRow keys"><b>VOLUME</b><input type="range" id="sVol" min="0" max="1" step="0.05" value="0.8"><b>MUSIC</b><input type="range" id="sMus" min="0" max="1" step="0.05" value="0.5"></div>
-  <div class="keys"><b>SHADOWS</b><span><input type="checkbox" id="sShadow" checked></span><b>MOTION BLUR</b><span><input type="checkbox" id="sBlur" checked></span><b>DEV TUNING</b><span><input type="checkbox" id="sTune"></span></div>
+  <div class="keys"><b>SHADOWS</b><span><input type="checkbox" id="sShadow" checked></span><b>MOTION BLUR</b><span><input type="checkbox" id="sBlur" checked></span><b>GRAPHICS</b><span><select id="sQual"><option value="auto">AUTO</option><option value="low">LOW</option><option value="med">MEDIUM</option><option value="high">HIGH</option></select></span><b>DEV TUNING</b><span><input type="checkbox" id="sTune"></span></div>
   <button class="btn" id="bResume">RESUME</button>
   <button class="btn" id="bGarageP">GO TO GARAGE (G)</button>
   <button class="btn" id="bParkP">GO TO DRIFT PARK</button>
@@ -338,25 +339,25 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=165"></script>
+<script src="js/physics.js?v=166"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=165"></script>
-<script src="js/carmodels.js?v=165"></script>
-<script src="js/fx.js?v=165"></script>
-<script src="js/audio.js?v=165"></script>
-<script src="js/spotify.js?v=165"></script>
-<script src="js/lot.js?v=165"></script>
-<script src="js/trees.js?v=165"></script>
-<script src="js/world.js?v=165"></script>
-<script src="js/nybuildings.js?v=165"></script>
-<script src="js/skyline.js?v=165"></script>
-<script src="js/props.js?v=165"></script>
-<script src="js/streetprops.js?v=165"></script>
-<script src="js/ai.js?v=165"></script>
-<script src="js/missions.js?v=165"></script>
-<script src="js/freeroam.js?v=165"></script>
-<script src="js/game.js?v=165"></script>
-<script src="js/garage.js?v=165"></script>
+<script src="js/models.js?v=166"></script>
+<script src="js/carmodels.js?v=166"></script>
+<script src="js/fx.js?v=166"></script>
+<script src="js/audio.js?v=166"></script>
+<script src="js/spotify.js?v=166"></script>
+<script src="js/lot.js?v=166"></script>
+<script src="js/trees.js?v=166"></script>
+<script src="js/world.js?v=166"></script>
+<script src="js/nybuildings.js?v=166"></script>
+<script src="js/skyline.js?v=166"></script>
+<script src="js/props.js?v=166"></script>
+<script src="js/streetprops.js?v=166"></script>
+<script src="js/ai.js?v=166"></script>
+<script src="js/missions.js?v=166"></script>
+<script src="js/freeroam.js?v=166"></script>
+<script src="js/game.js?v=166"></script>
+<script src="js/garage.js?v=166"></script>
 </body>
 </html>

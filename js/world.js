@@ -928,7 +928,7 @@ DH.buildCity = function (G) {
   world.update = function (dt, G) {
     const ph0 = G.player.phys; world.ambient(dt, G);
     // far prop tiles (trees, lamps, rocks...) switch off past ~800 m, where the fog has already swallowed them
-    if ((chunkT -= dt) <= 0) { chunkT = 0.3; const c = G.camera.position; for (const k of world.chunks) k.m.visible = Math.hypot(k.x - c.x, k.z - c.z) - k.r < 800; }
+    if ((chunkT -= dt) <= 0) { chunkT = 0.3; const c = G.camera.position; for (const k of world.chunks) k.m.visible = Math.hypot(k.x - c.x, k.z - c.z) - k.r < (G.drawDist || 800); }
     const ip = inPark(ph0.x, ph0.z); if (ip && !world._inPark) G.toast('DRIFT PARK · 2× drift points · open asphalt, no traffic', 3500); world._inPark = ip;
     chipT += dt; const ph = G.player.phys;
     for (const c of chips) { if (c.got) continue; c.mesh.rotation.y += dt * 2; c.mesh.position.y = c.y + Math.sin(chipT * 2 + c.id) * 0.2; const dx = c.x - ph.x, dz = c.z - ph.z; if (dx * dx + dz * dz < 12 && Math.abs(ph.y - c.y) < 5) { c.got = true; c.mesh.visible = false; G.save.tokens.push(c.id); G.addCash(150, 'NEON CHIP ' + G.save.tokens.length + '/' + chips.length); DH.audio.coin(); if (G.save.tokens.length === chips.length) { G.addCash(5000, 'ALL CHIPS FOUND!'); } } }

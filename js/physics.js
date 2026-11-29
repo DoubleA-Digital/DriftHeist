@@ -475,12 +475,14 @@ class CarPhysics {
     this.shiftT = Math.max(0, this.shiftT - dt);
     let g = this.gear;
     if (Math.abs(vl) < 1.5) g = 0;
-    else if (ws / tops[g] > 0.96 && g < tops.length - 1) { g++; this.shiftT = 0.2; }
-    else if (g > 0 && ws / tops[g - 1] < 0.7) { g--; }
+    // upshift: revs fall by the gear ratio at once; downshift: a throttle blip matches revs. shiftN/shiftDir let the audio react
+    else if (ws / tops[g] > 0.96 && g < tops.length - 1) { g++; this.shiftT = 0.2; this.rpm *= tops[g - 1] / tops[g]; this.shiftN = (this.shiftN || 0) + 1; this.shiftDir = 1; }
+    else if (g > 0 && ws / tops[g - 1] < 0.7) { g--; this.blipT = 0.16; this.shiftN = (this.shiftN || 0) + 1; this.shiftDir = -1; }
     this.gear = g;
     const frac = clamp(ws / tops[g], 0, 1.02);
     let target = s.idle + (s.maxRpm - s.idle) * Math.max(frac * 0.85 + 0.15 * Math.abs(eng), (g === 0 ? Math.abs(eng) * 0.45 : 0.14));
     if (this.shiftT > 0) target *= 0.78;
+    if (this.blipT > 0) { this.blipT -= dt; target = Math.max(target, this.rpm * 1.2); }
     if (burnout) target = s.maxRpm * 0.93;
     this.rpm += (target - this.rpm) * Math.min(1, dt * 12);
     this.wheelRot += (vl + this.wheelSpin * 9 * Math.sign(vl || 1)) / this.dims.wr * dt;
