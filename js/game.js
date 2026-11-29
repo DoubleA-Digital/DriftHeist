@@ -214,6 +214,7 @@ addEventListener('keydown', e => {
     case 'KeyX': if (G.missions && G.missions.active && !G.paused) G.missions.cancel(); break;
     case 'KeyG': if (!G.paused && !G.garageOpen) goGarage(); break;
     case 'KeyQ': if (!G.garageOpen) radioNext(); break;
+    case 'KeyV': if (G.mode === 'city' && !G.paused && !G.replay && (G.replayOffer || 0) > G.time) startReplay(); break;
     case 'KeyH': if (G.mode === 'city' && !G.paused) photoMode(!G.photo); break;
     case 'KeyY': if (G.mode === 'city' && !G.paused) cycleTime(); break;
     case 'KeyU': if (G.mode === 'city' && !G.paused) { G.auto = false; G.rainTarget = G.rain = G.rain > 0.3 ? 0 : 0.85; G.toast(G.rain > 0.3 ? '⛈  STORM ROLLING IN' : '☀  SKIES CLEARING', 1400); } break;
@@ -668,6 +669,12 @@ function frame(now) {
     A.update(rdt, { rpm: ph.rpm, throttle: ph.throttleOut, speed: ph.speed, maxSpeed: ph.spec.topSpeed, slipF: ph.slipF, slipR: ph.slipR, surf: ph.surfR, wheelSpin: ph.wheelSpin, nitro: ph.nitroActive, rain: G.rain, spec: ph.spec, sirenVol: sir.vol, sirenPan: sir.pan, wanted: G.wanted || 0, airborne: !ph.grounded, engineVol: G.paused ? 0 : 1, shiftN: ph.shiftN, shiftDir: ph.shiftDir, enclosed: enclosure(ph) });
     passBys(ph);
   }
+  // instant replay: record the last few seconds; after a big jump, V plays them back slow from a swinging cinematic camera
+  if (G.replay) replayFrame(rdt);
+  else if (!G.paused && G.mode === 'city') {
+    const RB = G.rbuf || (G.rbuf = []); RB.push(Object.assign({ t: G.time }, rs)); while (RB.length && RB[0].t < G.time - 6) RB.shift();
+    if (!ph.grounded) G._air = Math.max(G._air || 0, ph.airTime); else { if ((G._air || 0) > 1.3 && !G.cruise) { G.replayOffer = G.time + 5; G.toast('🎬  V — INSTANT REPLAY', 4000); } G._air = 0; }
+  }
   // post
   const speedF = clamp((ph.speed - 28) / 45, 0, 1), blurOn = G.save.set.blur;
   const blur = blurOn ? clamp(speedF * 0.8 + (ph.nitroActive ? 0.45 : 0) + (G.timeScale < 0.8 ? 0.2 : 0), 0, 1.1) : 0;
@@ -880,6 +887,23 @@ G.careerTick = function () {
   if (el._h !== html) { el.innerHTML = html; el._h = html; } el.style.display = '';
 };
 setInterval(() => { if (G.mode === 'city' && G.save) G.careerTick(); }, 1000);
+function startReplay() {
+  const B = (G.rbuf || []).slice(); if (B.length < 30) return;
+  G.replay = { B, t0: B[0].t, dur: B[B.length - 1].t - B[0].t, t: 0, a0: G.camYaw + 1.2 }; G.paused = true; document.body.classList.add('photo', 'replaying'); G.replayOffer = 0;
+}
+function endReplay() { if (!G.replay) return; G.replay = null; G.paused = false; document.body.classList.remove('photo', 'replaying'); G.camPos = null; }
+function replayFrame(dt) {
+  const R = G.replay; R.t += dt * 0.5; if (R.t >= R.dur) return endReplay();
+  const T = R.t0 + R.t, B = R.B; let i = 1; while (i < B.length - 1 && B[i].t < T) i++;
+  const a = B[i - 1], b = B[i], k = clamp((T - a.t) / ((b.t - a.t) || 1), 0, 1), st = Object.assign({}, k < 0.5 ? a : b);
+  for (const f of ['x', 'y', 'z', 'heave']) if (typeof a[f] === 'number') st[f] = lerp(a[f], b[f], k);
+  st.yaw = a.yaw + wrapPi(b.yaw - a.yaw) * k;
+  G.player.mesh.sync(st);
+  const ang = R.a0 + R.t * 0.45, rad = 8 + Math.sin(R.t * 0.7) * 2, cy = st.y + (st.heave || 0);
+  camera.position.set(st.x + Math.sin(ang) * rad, Math.max(G.world.groundAt(st.x + Math.sin(ang) * rad, st.z + Math.cos(ang) * rad) + 0.8, cy + 1.6 + Math.sin(R.t * 0.5) * 1.2), st.z + Math.cos(ang) * rad);
+  camera.lookAt(st.x, cy + 0.8, st.z);
+}
+addEventListener('keydown', e => { if (G.replay && e.code !== 'KeyV') endReplay(); });
 // ---- smooth start: the loading screen (pure CSS, animates on the compositor even while scripts are busy) stays up until
 // the city, car models and building sets have loaded and settled, then the shaders are compiled under it before it fades out
 G.revealLoading = function (after) {

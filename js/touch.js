@@ -14,7 +14,7 @@ DH.initTouch = function (G) {
       <button data-k="hb" class="tb drift">DRIFT</button><button data-k="nitro" class="tb nitro">NITRO</button>
       <button data-k="down" class="tb brake">BRAKE</button><button data-k="up" class="tb gas">GAS</button>
     </div>
-    <div class="ttop"><button data-a="pause">❚❚</button><button data-a="cam">🎥</button><button data-a="map">🗺</button></div>`;
+    <div class="ttop"><button data-a="pause">❚❚</button><button data-a="cam">🎥</button><button data-a="map">🗺</button><button data-a="replay">🎬</button></div>`;
   document.body.appendChild(ui);
   // pedals and buttons: held while a finger is on them (multi-touch: steer + gas + drift at once)
   ui.querySelectorAll('[data-k]').forEach(b => {
@@ -22,7 +22,7 @@ DH.initTouch = function (G) {
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
   });
   const key = code => { dispatchEvent(new KeyboardEvent('keydown', { code, key: code })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code, key: code })), 60); };
-  ui.querySelectorAll('[data-a]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); const a = b.dataset.a; if (a === 'pause') G.togglePause && G.togglePause(); else key(a === 'cam' ? 'KeyC' : 'KeyM'); }));
+  ui.querySelectorAll('[data-a]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); const a = b.dataset.a; if (a === 'pause') G.togglePause && G.togglePause(); else key(a === 'cam' ? 'KeyC' : a === 'replay' ? 'KeyV' : 'KeyM'); }));
   // steering pad: where your thumb lands is centre; sliding left/right steers proportionally (full lock at ~70 px)
   const pad = ui.querySelector('#tSteer'), knob = pad.querySelector('.knob'); let id = null, x0 = 0;
   const set = v => { G.touchSteer = v; knob.style.transform = `translateX(${v * -60}px)`; };
