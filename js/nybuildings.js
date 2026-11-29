@@ -8,10 +8,16 @@ const FILE = 'assets/buildings/ny/scene.gltf';
 DH.NY_CREDIT = '"New York Buildings" by sumitmangela (Sketchfab), CC-BY 4.0';
 
 let loading = null;
+// all the processing below is spread over frames (a few ms at a time) so the title screen keeps animating while the city fills in
+const yieldFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+let budget0 = 0; const busy = async () => { if (performance.now() - budget0 > 8) { await yieldFrame(); budget0 = performance.now(); } };
+const jobs = [];   // facade night-window maps, filled in after the templates are ready
 // one template per building node, baked into a unit footprint (x,z in -0.5..0.5) and unit height (y 0..1)
 function load() {
   if (loading) return loading;
-  loading = new Promise((res, rej) => new THREE.GLTFLoader().load(FILE, gltf => {
+  DH.nyBusy = true;   // the loading screen waits for this (game.js)
+  loading = new Promise((res, rej) => new THREE.GLTFLoader().load(FILE, async gltf => {
+    budget0 = performance.now();
     const sc = gltf.scene; sc.updateMatrixWorld(true);
     let holder = null; sc.traverse(o => { if (!holder && o.children.length > 4 && o.children.every(c => !c.isMesh)) holder = o; });
     const mats = new Map(), tpls = [];
@@ -23,13 +29,17 @@ function load() {
         const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.translate(-c.x, -bb.min.y, -c.z); g.scale(1 / size.x, 1 / size.y, 1 / size.z); g.computeVertexNormals();
         parts.push({ g, m: mat(o.material, mats) });
       });
+      await busy();
       // flat roof: the up-facing area right at the top (unit space), so rooftop gear has somewhere to stand
       let area = 0; const rb = new THREE.Box3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3();
       for (const { g } of parts) { const P = g.attributes.position, ix = g.index, N = ix ? ix.count : P.count; for (let i = 0; i < N; i += 3) { const a = ix ? ix.getX(i) : i, b2 = ix ? ix.getX(i + 1) : i + 1, c2 = ix ? ix.getX(i + 2) : i + 2; A.fromBufferAttribute(P, a); B.fromBufferAttribute(P, b2); C.fromBufferAttribute(P, c2); if (A.y < 0.985 || B.y < 0.985 || C.y < 0.985) continue; n.subVectors(B, A).cross(C.clone().sub(A)); area += Math.abs(n.y) / 2; rb.expandByPoint(A).expandByPoint(B).expandByPoint(C); } }
       tpls.push({ name: b.name, w: size.x, h: size.y, d: size.z, parts, landmark: !/^[bg]\d/i.test(b.name), roof: area > 0.45 ? rb : null });
+      await busy();
     }
     res({ tpls, mats: [...mats.values()] });
-  }, undefined, rej));
+    for (const j of jobs.splice(0)) { await yieldFrame(); budget0 = performance.now(); await j(); }
+    DH.nyBusy = false;   // one facade map per frame
+  }, undefined, e => { DH.nyBusy = false; rej(e); }));
   return loading;
 }
 
@@ -48,24 +58,26 @@ function mat(src, cache) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - roofK;');
   };
   const img = src.map && src.map.image;
-  if (img && img.width) {
-    const W = 1024, H = Math.max(8, Math.round(1024 * img.height / img.width)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, cell = 3;
-    let seed = img.width * 7 + img.height; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, on = new Map();
+  if (img && img.width) jobs.push(async () => {
+    // 512 wide is plenty for window glow / glass sheen (was 1024: 4x the work and up to 32 MB of GPU memory per facade)
+    const W = 512, H = Math.max(8, Math.min(2048, Math.round(W * img.height / img.width))), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, cell = 1.5, CW = Math.ceil(W / cell);
+    let seed = img.width * 7 + img.height; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, on = new Float32Array(CW * Math.ceil(H / cell)).fill(-1);
     const rm = g.createImageData(W, H), r = rm.data;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4, k = (y / cell | 0) * 4096 + (x / cell | 0); if (!on.has(k)) on.set(k, rnd() < 0.38 ? 0.55 + rnd() * 0.45 : 0);
+    for (let y = 0; y < H; y++) { if ((y & 63) === 0) await busy(); for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, k = (y / cell | 0) * CW + (x / cell | 0); if (on[k] < 0) on[k] = rnd() < 0.38 ? 0.55 + rnd() * 0.45 : 0;
       const R = d[i], Gc = d[i + 1], B = d[i + 2], lum = (R * 0.3 + Gc * 0.59 + B * 0.11) / 255, dark = Math.max(0, Math.min(1, (0.42 - lum) / 0.22));
       // glass: dark and not warm (brick/wood shadows are red-heavy) -> glossy and a little metallic, so it mirrors the sky
       const glass = dark * Math.max(0, Math.min(1, 1 - (R - B) / 22));
       r[i] = 255; r[i + 1] = 255 * (0.9 - 0.4 * glass); r[i + 2] = 255 * (0.03 + 0.17 * glass); r[i + 3] = 255;   // glass: a soft sheen, not a mirror (glass-heavy facades turned sky-blue)
       // only glass lights up at night, never brick or shadow
-      const lit = on.get(k) * Math.pow(glass, 1.5); d[i] = 255 * lit; d[i + 1] = 196 * lit; d[i + 2] = 128 * lit;
-    }
+      const lit = on[k] * glass * Math.sqrt(glass); d[i] = 255 * lit; d[i + 1] = 196 * lit; d[i + 2] = 128 * lit;
+    } }
     g.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.flipY = src.map.flipY; m.emissiveMap = t;
     const cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; cv2.getContext('2d').putImageData(rm, 0, 0);
     const t2 = new THREE.CanvasTexture(cv2); t2.flipY = src.map.flipY; m.roughnessMap = m.metalnessMap = t2; m.roughness = 1; m.metalness = 1;
-  }
+    m.needsUpdate = true;   // maps added after first use: recompile with them
+  });
   cache.set(src, m); return m;
 }
 

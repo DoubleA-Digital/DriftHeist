@@ -4,7 +4,7 @@
 <script>
 // GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
 // version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
-(function () { var BUILD = '157';
+(function () { var BUILD = '161';
   fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
     v = (v || '').trim(); if (!v || v === BUILD) return;
     try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
@@ -123,6 +123,8 @@ input[type=checkbox]:checked{background:var(--pink);box-shadow:0 0 12px rgba(255
 #loading .bar{height:6px;margin:26px 0 14px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
 #loading .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--cyan));box-shadow:0 0 14px var(--pink);transform-origin:left;animation:load 3s cubic-bezier(.1,.7,.3,1) forwards}
 #loading.done .bar i{animation:none;transform:scaleX(1);transition:transform .3s}
+#loading.boot{animation:none}#loading.boot .bar i{animation-duration:7s}
+#loading .bar i,#loading .spin{will-change:transform}
 @keyframes load{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
 #loading .tip{font-size:16px;letter-spacing:1px;color:#b9b3d6;min-height:24px}#loading .tip b{color:var(--amber);font-family:Orbitron;font-size:12px;letter-spacing:3px;margin-right:8px}
 #loading .spin{width:34px;height:34px;margin:18px auto 0;border:3px solid rgba(255,255,255,.12);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -312,7 +314,7 @@ body.cruise #mission{display:none!important}
     </div><button class="mi sm" id="bCtrlX"><span class="tx"><b>CLOSE</b></span><kbd>ESC</kbd></button></div></div>
 </div>
 
-<div class="overlay" id="loading"><div class="ld"><div class="logo">DRIFT HEIST</div><div class="bar"><i></i></div><div class="tip" id="ldTip"></div><div class="spin"></div></div></div>
+<div class="overlay on boot" id="loading"><div class="ld"><div class="logo">DRIFT HEIST</div><div class="bar"><i></i></div><div class="tip" id="ldTip"><b>LOADING</b>Building Neon Coast…</div><div class="spin"></div></div></div>
 
 <div class="overlay" id="pause"><div class="card panel">
   <h2>PAUSED</h2>
@@ -336,25 +338,25 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=157"></script>
+<script src="js/physics.js?v=161"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=157"></script>
-<script src="js/carmodels.js?v=157"></script>
-<script src="js/fx.js?v=157"></script>
-<script src="js/audio.js?v=157"></script>
-<script src="js/spotify.js?v=157"></script>
-<script src="js/lot.js?v=157"></script>
-<script src="js/trees.js?v=157"></script>
-<script src="js/world.js?v=157"></script>
-<script src="js/nybuildings.js?v=157"></script>
-<script src="js/skyline.js?v=157"></script>
-<script src="js/props.js?v=157"></script>
-<script src="js/streetprops.js?v=157"></script>
-<script src="js/ai.js?v=157"></script>
-<script src="js/missions.js?v=157"></script>
-<script src="js/freeroam.js?v=157"></script>
-<script src="js/game.js?v=157"></script>
-<script src="js/garage.js?v=157"></script>
+<script src="js/models.js?v=161"></script>
+<script src="js/carmodels.js?v=161"></script>
+<script src="js/fx.js?v=161"></script>
+<script src="js/audio.js?v=161"></script>
+<script src="js/spotify.js?v=161"></script>
+<script src="js/lot.js?v=161"></script>
+<script src="js/trees.js?v=161"></script>
+<script src="js/world.js?v=161"></script>
+<script src="js/nybuildings.js?v=161"></script>
+<script src="js/skyline.js?v=161"></script>
+<script src="js/props.js?v=161"></script>
+<script src="js/streetprops.js?v=161"></script>
+<script src="js/ai.js?v=161"></script>
+<script src="js/missions.js?v=161"></script>
+<script src="js/freeroam.js?v=161"></script>
+<script src="js/game.js?v=161"></script>
+<script src="js/garage.js?v=161"></script>
 </body>
 </html>

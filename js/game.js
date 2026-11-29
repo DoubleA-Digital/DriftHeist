@@ -588,6 +588,9 @@ let last = performance.now(), acc = 0, lowFpsT = 0, dynT = 0, upT = 0, lastDrop 
 function frame(now) {
   requestAnimationFrame(frame);
   let rdt = Math.min(0.1, (now - last) / 1000); last = now;
+  // the loading screen covers everything: don't draw the world under it (the GPU time goes to the spinner/bar instead),
+  // and don't let the startup hitches count against autoQuality's frame-rate
+  if (G.cover) { G.fpsAcc = 0; G.fpsN = 0; return; }
   const FI = G.fi || (G.fi = []); FI.push(rdt * 1000); if (FI.length > 40) FI.shift();
   G.fpsAcc += rdt; G.fpsN++; if (G.fpsAcc > 0.5) { G.fps = G.fpsN / G.fpsAcc; G.fpsAcc = 0; G.fpsN = 0; autoQuality(); }
   if (G.mode === 'title' || !G.player) { renderTitle(rdt); return; }
@@ -751,17 +754,17 @@ G.startCity = function () {
     }
     $('cash').textContent = '$' + G.save.cash.toLocaleString(); G.cashShown = G.save.cash; ld.style.opacity = 0; G.paused = false;
     if (G._toGarage) { G._toGarage = false; G.garageFromTitle = true; G.openGarage(); }
-    const L = $('loading'); L.classList.add('done'); setTimeout(() => { L.classList.add('out'); setTimeout(() => L.classList.remove('on', 'out', 'done'), 650); }, 250);
+    G.revealLoading();
     G.toast(G.cruise ? 'CRUISE MODE · no traffic, no cops · M map (click to warp) · Y time · U rain · Q radio · H photo' : 'Welcome to Neon Coast. Drive into a glowing marker to start a job.', 6000);
     setInterval(() => { if (G.mode === 'city') { G.save.t = G.hour; writeSave(); } }, 8000);
   }, 60);
 };
 const TIPS = [['DRIFT', 'Tap SPACE mid-corner, then feather the gas to hold the slide.'], ['DRIFT', 'Chain drifts without crashing to climb the ×8 multiplier.'], ['NITRO', 'Drifting refills your nitro. SHIFT to boost.'], ['DRIFT PARK', 'East of the coast highway: double points, no traffic.'], ['COPS', 'Break line of sight and stay out of view to lose your stars.'], ['CHIPS', 'Neon chips are hidden all over the coast. Find them all for $5,000.'], ['NIGHT', 'After dark there are fireworks over the harbor.'], ['GARAGE', 'Upgrade engine, tires and brakes, or repaint your ride.']];
 function startPlay() {
-  if (G.mode !== 'title' || G._starting) return; G._starting = true; A.init(); A.click && A.click(); A.whoosh && A.whoosh();
+  if (G.mode !== 'title' || G._starting || G.cover) return; G._starting = true; A.init(); A.click && A.click(); A.whoosh && A.whoosh();
   $('title').classList.add('leaving'); TT.leave = 0.001;
   const L = $('loading'), tip = TIPS[Math.random() * TIPS.length | 0]; $('ldTip').innerHTML = '<b>' + tip[0] + '</b>' + tip[1];
-  setTimeout(() => L.classList.add('on'), 650); setTimeout(G.startCity, 1150);
+  setTimeout(() => L.classList.add('on'), 650); setTimeout(() => { G.cover = true; }, 950); setTimeout(G.startCity, 1150);
 }
 $('bPlay').onclick = startPlay;
 $('bGarageT').onclick = () => { G._toGarage = true; startPlay(); };
@@ -773,7 +776,7 @@ TMENU.forEach((b, i) => b.addEventListener('mouseenter', () => { tSetSel(i); A.r
 const ctrlOpen = on => $('ctrl').classList.toggle('on', on);
 $('bCtrl').onclick = () => ctrlOpen(true); $('bCtrlX').onclick = () => ctrlOpen(false); $('ctrl').onclick = e => { if (e.target.id === 'ctrl') ctrlOpen(false); };
 addEventListener('keydown', e => {
-  if (G.mode !== 'title' || G._starting) return;
+  if (G.mode !== 'title' || G._starting || G.cover) return;
   if ($('ctrl').classList.contains('on')) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'KeyC') ctrlOpen(false); return; }
   if (e.code === 'ArrowDown' || e.code === 'KeyS') { tSetSel(tSel + 1); e.preventDefault(); }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { tSetSel(tSel - 1); e.preventDefault(); }
@@ -820,6 +823,26 @@ G.clearTitle = function () { G.titleCleared = true; G.titleObjs.forEach(o => sce
 const _startLot = G.startLot, _startCity = G.startCity;
 G.startLot = function () { G.clearTitle(); _startLot(); };
 G.startCity = function () { G.clearTitle(); _startCity(); };
+// ---- smooth start: the loading screen (pure CSS, animates on the compositor even while scripts are busy) stays up until
+// the city, car models and building sets have loaded and settled, then the shaders are compiled under it before it fades out
+G.revealLoading = function (after) {
+  const L = $('loading');
+  try { renderer.compile(scene, camera); } catch (e) {}   // compile every material now, under the cover, not on the first visible frames
+  G.cover = false;
+  L.classList.add('done'); setTimeout(() => { L.classList.add('out'); setTimeout(() => { L.classList.remove('on', 'out', 'done', 'boot'); if (after) after(); }, 650); }, 250);
+};
+(function () {
+  const L = $('loading'); if (!L.classList.contains('boot')) return;
+  G.cover = true; const t0 = performance.now(); let calm = 0, prev = performance.now(), models = false; DH.onCarModels(() => { models = true; });
+  // "settled" = the main thread has answered a 100 ms timer on time for 0.8 s straight (no big loading tasks running)
+  (function poll() {
+    const now = performance.now(), late = now - prev - 100; prev = now;
+    calm = late < 45 ? calm + 1 : 0;
+    const ready = G.titleWorld && models && !DH.nyBusy && calm >= 8 && now - t0 > 1500 || now - t0 > 15000;
+    if (!ready) { setTimeout(poll, 100); return; }
+    G.revealLoading(); const t = $('title'); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');   // replay the title intro now that it's visible
+  })();
+})();
 requestAnimationFrame(frame);
 DH.loaded = true;
 })(window);
