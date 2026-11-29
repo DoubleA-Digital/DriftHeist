@@ -1,0 +1,11 @@
+Model Information:
+* title:	Cargo Container
+* source:	https://sketchfab.com/3d-models/cargo-container-d58c9efa8eef4494bc3017c7685d6ebb
+* author:	emanuelion (https://sketchfab.com/emanuelion)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Cargo Container" (https://sketchfab.com/3d-models/cargo-container-d58c9efa8eef4494bc3017c7685d6ebb) by emanuelion (https://sketchfab.com/emanuelion) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)

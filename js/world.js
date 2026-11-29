@@ -627,6 +627,7 @@ DH.buildCity = function (G) {
   const cm = new THREE.InstancedMesh(new THREE.BoxGeometry(12, 2.6, 2.5), new THREE.MeshLambertMaterial({ color: 0xffffff }), cont.length);
   cont.forEach((c, i) => { dm.position.set(c.x, c.y + 1.3, c.z); dm.rotation.set(0, 0, 0); dm.updateMatrix(); cm.setMatrixAt(i, dm.matrix); cm.setColorAt(i, C(cpal[Math.floor(R() * cpal.length)])); if (c.y === 0) addBox(c.x - 6, c.x + 6, c.z - 1.25, c.z + 1.25, 'wall'); });
   cm.castShadow = true; cm.receiveShadow = true; grp.add(cm);
+  world.containers = cont; world.containerMesh = cm; if (DH.addContainers) DH.addContainers(world, grp);   // real container models swap in when loaded (containers.js)
   // jersey barrier median on highway
   const jb = [];
   for (let z = -900; z < 900; z += 8) { let ok = true; for (const hz of [-300, 150, 500]) if (Math.abs(z - hz) < 26) ok = false; if (ok) jb.push(z); }

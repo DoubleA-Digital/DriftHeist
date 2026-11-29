@@ -1,6 +1,7 @@
 // Drift Heist - pedestrians: people strolling the downtown sidewalks around the player. They walk laps of their block,
 // swing their legs and arms, and jump out of the way of a car coming at them (nobody ever gets hit).
-// Three instanced meshes (body, left leg, right leg) for the whole crowd; walkers far away are recycled near the player.
+// Real low-poly characters (people.js) once loaded, instanced per character and body part; simple figures until then.
+// Walkers far away are recycled near the player.
 (function (root) {
 'use strict';
 const DH = root.DH, THREE = root.THREE;
@@ -26,6 +27,22 @@ DH.Pedestrians = class {
       this.p.push({ bx: 0, bz: 0, s: 0, dir: 1, sp: 1.1 + Math.random() * 0.5, ph: Math.random() * 6, dodge: 0, dx: 0, dz: 0, x: 0, z: 0, yaw: 0, live: false });
     }
     this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.V = new THREE.Vector3(); this.S = new THREE.Vector3(1, 1, 1);
+    this.scene = scene; this.real = null;
+    // real low-poly people (people.js) replace the stick figures once they've loaded: per character, instanced body / legs / arms
+    if (DH.loadPeople) DH.loadPeople().then(P => this.useReal(P)).catch(() => {});
+  }
+  useReal(P) {
+    const T = P.types; if (!T.length) return;
+    const real = T.map(t => ({ t, ids: [], m: {} }));
+    for (let i = 0; i < N; i++) { const r = real[i % T.length]; this.p[i].ti = i % T.length; this.p[i].slot = r.ids.length; r.ids.push(i); }
+    for (const r of real) for (const k of ['body', 'legL', 'legR', 'armL', 'armR']) {
+      const g = r.t.parts[k]; if (!g || !g.attributes.position.count) continue;
+      const m = new THREE.InstancedMesh(g, P.mat, r.ids.length); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true;
+      this.M.makeScale(0, 0, 0); for (let j = 0; j < r.ids.length; j++) m.setMatrixAt(j, this.M);
+      this.scene.add(m); r.m[k] = m;
+    }
+    for (const m of [this.top, this.legL, this.legR]) { this.scene.remove(m); m.visible = false; }
+    this.real = real;
   }
   place(q, px, pz) {
     // a random block near the player, a random point on its sidewalk loop, walking either way round
@@ -41,7 +58,8 @@ DH.Pedestrians = class {
   }
   update(dt, G) {
     const P = G.player && G.player.phys; const on = G.mode === 'city' && P && Math.abs(P.x) < 520 && Math.abs(P.z) < 520;
-    for (const m of [this.top, this.legL, this.legR]) m.visible = on;
+    const meshes = this.real ? this.real.flatMap(r => Object.values(r.m)) : [this.top, this.legL, this.legR];
+    for (const m of meshes) m.visible = on;
     if (!on) return;
     const cars = (G.cars || []).concat(G.traffic && G.traffic.cars || []);
     for (let i = 0; i < N; i++) {
@@ -53,6 +71,7 @@ DH.Pedestrians = class {
       q.ph += dt * (q.dodge > 0 ? 14 : q.sp * 5.2);
       this.pos(q);
       const y = this.w.groundAt(q.x, q.z), sw = Math.sin(q.ph) * (q.dodge > 0 ? 0.9 : 0.5), bob = Math.abs(Math.cos(q.ph)) * 0.05;
+      if (this.real) { this.drawReal(q, y, sw, bob); continue; }
       this.E.set(0, q.yaw, Math.sin(q.ph) * 0.04); this.Q.setFromEuler(this.E); this.M.compose(this.V.set(q.x, y + bob, q.z), this.Q, this.S); this.top.setMatrixAt(i, this.M);
       for (const [leg, sg, ox] of [[this.legL, 1, 0.09], [this.legR, -1, -0.09]]) {
         this.E.set(sw * sg, q.yaw, 0, 'YXZ'); this.Q.setFromEuler(this.E);
@@ -60,9 +79,20 @@ DH.Pedestrians = class {
         this.E.order = 'XYZ';
       }
     }
-    for (const m of [this.top, this.legL, this.legR]) m.instanceMatrix.needsUpdate = true;
+    for (const m of meshes) m.instanceMatrix.needsUpdate = true;
   }
-  hide(i) { this.M.makeScale(0, 0, 0); this.top.setMatrixAt(i, this.M); this.legL.setMatrixAt(i, this.M); this.legR.setMatrixAt(i, this.M); }
+  drawReal(q, y, sw, bob) {
+    // body turned to face the way they walk; legs swing about the hips, arms (opposite phase, smaller) about the shoulders
+    const r = this.real[q.ti], j = q.slot, cy = Math.cos(q.yaw), sy = Math.sin(q.yaw);
+    for (const k in r.m) {
+      const pv = r.t.piv[k], ang = k === 'body' ? 0 : k[0] === 'l' ? sw * (k === 'legL' ? 1 : -1) * 0.8 : -sw * (k === 'armL' ? 1 : -1) * 0.5;
+      this.E.set(ang, q.yaw, k === 'body' ? Math.sin(q.ph) * 0.03 : 0, 'YXZ'); this.Q.setFromEuler(this.E);
+      this.V.set(q.x + cy * pv.x + sy * pv.z, y + bob + pv.y, q.z - sy * pv.x + cy * pv.z); this.M.compose(this.V, this.Q, this.S); r.m[k].setMatrixAt(j, this.M);
+    }
+    this.E.order = 'XYZ';
+  }
+  hide(i) {
+    if (this.real) { const r = this.real[this.p[i].ti]; this.M.makeScale(0, 0, 0); for (const k in r.m) r.m[k].setMatrixAt(this.p[i].slot, this.M); return; } this.M.makeScale(0, 0, 0); this.top.setMatrixAt(i, this.M); this.legL.setMatrixAt(i, this.M); this.legR.setMatrixAt(i, this.M); }
 };
 function mergeGeos(list) {
   // tiny non-indexed merge (r128 has no BufferGeometryUtils on the page)
