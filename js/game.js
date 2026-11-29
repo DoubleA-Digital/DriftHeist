@@ -209,7 +209,7 @@ function togglePause() {
   if (!G.paused) { G.keys = {}; writeSave(); }
 }
 // radio, photo mode, time of day
-function radioNext() { A.init(); const st = A.setStation(A.station + 1); G.save.set.radio = A.station; const r = $('radio'); r.querySelector('b').textContent = st.name; r.querySelector('small').textContent = st.stream ? '♪ streaming' : st.tag ? '♪ ' + st.tag : 'Q to tune in'; restartAnim(r, 'show'); }
+function radioNext() { A.init(); const st = A.setStation(A.station + 1); G.save.set.radio = A.station; const r = $('radio'); r.querySelector('b').textContent = st.name; r.querySelector('small').textContent = st.stream ? '♪ lo-fi hip hop' : st.tag ? '♪ ' + st.tag : 'Q to tune in'; restartAnim(r, 'show'); }
 function photoMode(on) { G.photo = on; document.body.classList.toggle('photo', on); G.toast(on ? 'PHOTO MODE · H to exit · keep driving!' : 'PHOTO MODE OFF', 1300); }
 // no daytime: the clock lives between sunset and the dark before dawn (17.7 -> 29 = 5am), and ping-pongs inside that window
 const DUSK = 17.7, LATE = 29.0;

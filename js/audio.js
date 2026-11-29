@@ -288,8 +288,11 @@ const A = DH.audio = {
   // radio: each station is a little generative arrangement; station 0 = off
   STATIONS: [
     { name: 'RADIO OFF' },
-    // audio-only tracks from the 'Don Toliver - Topic' channel (still cover art, no music videos), checked via YouTube oEmbed
-    { name: 'NO POLE · DON TOLIVER', tag: 'stream', stream: ['KIXP--0-Tac'] },   // 'No Pole' only, on repeat
+    // real tracks shipped with the game: CC0 music from OpenGameArt (credits in assets/audio/README.md), played by js/spotify.js
+    { name: 'LO-FI NIGHTS', tag: 'stream', stream: [
+      ['pacific_ocean', 'Pacific Ocean', 'josepharaoh99'], ['slime_and_the_mud', 'Slime & the Mud', 'iamoneabe'], ['chill_lofi', 'Chill Lofi Inspired', 'omfgdude'],
+      ['funky_lofi_jam', 'Funky Hip Hop Lofi Jam', 'omfgdude'], ['piano_hip_hop', 'Piano Hip Hop Tune', 'rami99'], ['mystery_go_brrrr', 'Mystery Go Brrrr', 'fupi']
+    ].map(([f, title, by]) => ({ file: 'assets/audio/music/' + f + '.mp3', title, by })) },
     { name: 'NEON NIGHTS FM', tag: 'synthwave', bpm: 104, prog: [57, 53, 48, 55], minor: [1, 1, 0, 0], bass: 'sawtooth', lead: 'square', arp: [0, 7, 12, 16, 12, 7, 15, 12], kick: [0, 8], snare: [4, 12], hat: 2, pad: 0.045 },
     { name: 'DRIFT HOUSE 128', tag: 'house', bpm: 126, prog: [50, 50, 46, 48], minor: [1, 1, 0, 0], bass: 'square', lead: 'sawtooth', arp: [0, 12, 7, 12, 3, 12, 7, 15], kick: [0, 4, 8, 12], snare: [4, 12], hat: 1, offHat: true, pad: 0.03 },
     { name: 'COAST CHILL', tag: 'lo-fi', bpm: 82, prog: [52, 57, 50, 55], minor: [1, 1, 0, 0], bass: 'sine', lead: 'triangle', arp: [0, 7, 3, 10, 7, 12, 3, 7], kick: [0, 10], snare: [4, 12], hat: 2, pad: 0.06, soft: true },
