@@ -922,7 +922,7 @@ DH.buildCity = function (G) {
     for (const b of anim.boats) { b.a += b.w * dt; const x = b.px + Math.cos(b.a) * b.rx, z = b.pz + Math.sin(b.a) * b.rz, tx = -Math.sin(b.a) * b.rx * Math.sign(b.w), tz = Math.cos(b.a) * b.rz * Math.sign(b.w); b.b.position.set(x, -1.1 + Math.sin(at * 1.3 + b.px) * 0.15, z); b.b.rotation.set(Math.sin(at * 0.9 + b.pz) * 0.03, Math.atan2(tx, tz), Math.sin(at * 1.1 + b.px) * 0.04); b.cab.emissiveIntensity = nl * 0.8; b.nav.uniforms.uN.value = night; }
     anim.waterN.offset.set(at * 0.004, at * 0.0025); anim.rwy.uniforms.uT.value = at; anim.rwy.uniforms.uN.value = night; world.floodMat.color.setRGB(0.45 + night * 0.55, 0.45 + night * 0.55, 0.42 + night * 0.5);
     const wm = world.water.material; wm.color.setRGB(0.04 + 0.03 * (1 - night), 0.2 + 0.1 * (1 - night), 0.32 + 0.12 * (1 - night));
-    for (const k in roadMats) { roadMats[k].roughness = k === 'dirt' ? 0.95 : 0.9 - rain * 0.6; roadMats[k].color.setRGB(1 - rain * 0.35, 1 - rain * 0.35, 1 - rain * 0.3); }
+    for (const k in roadMats) { roadMats[k].roughness = k === 'dirt' ? 0.95 : 0.9 - rain * 0.6; roadMats[k].envMapIntensity = k === 'dirt' ? 0.25 : 0.25 + rain * 0.8; roadMats[k].color.setRGB(1 - rain * 0.35, 1 - rain * 0.35, 1 - rain * 0.3); }   // wet asphalt picks up the sky
   };
   let chunkT = 0;
   world.update = function (dt, G) {

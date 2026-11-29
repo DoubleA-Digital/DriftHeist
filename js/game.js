@@ -123,6 +123,7 @@ const hemi = G.hemi = new THREE.HemisphereLight(0x9fb8ff, 0x30203a, 0.6); scene.
 const sun = G.sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera; sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 10; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
+const wetFx = G.wetFx = new DH.WetReflections(scene);
 const smoke = G.smoke = new DH.Particles(scene, 1400, false), sparks = G.sparks = new DH.Particles(scene, 500, true), skids = G.skids = new DH.Skids(scene, 5000);
 const rainFx = G.rainFx = new DH.Rain(scene);
 const trails = G.trails = new DH.Trails(scene, 2, 30, [1.5, 0.06, 0.1]), fireworks = G.fireworks = new DH.Fireworks(scene);
@@ -564,7 +565,7 @@ function tele() {
 const inp = { throttle: 0, brake: 0, steer: 0, handbrake: 0, nitro: false };
 let thrSm = 0;
 function playerInput(dt) {
-  const k = G.keys; let t = k.up ? 1 : 0, b = k.down ? 1 : 0, s = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+  const k = G.keys; let t = k.up ? 1 : 0, b = k.down ? 1 : 0, s = G.touchSteer != null ? G.touchSteer : (k.left ? 1 : 0) - (k.right ? 1 : 0);   // touchSteer: analog thumb pad (touch.js)
   if (G.noControl) { t = 0; b = 0; s = 0; }
   thrSm += clamp(t - thrSm, -12 * dt, 6 * dt); inp.throttle = thrSm; inp.brake = b; inp.steer = s; inp.handbrake = (k.hb && !G.noControl) ? 1 : 0; inp.nitro = !!k.nitro && !G.noControl;
   return inp;
@@ -658,6 +659,7 @@ function frame(now) {
   G.hurtFlash = (G.hurtFlash || 0) * Math.exp(-rdt * 2.5);
   G.wind = G.wind || new THREE.Vector3(); G.wind.set(-ph.vx, 0, -ph.vz);
   rainFx.update(G.time, camera, G.rain, G.wind, null);
+  wetFx.update(rdt, G);
   updateHud(rdt); tele();
   // audio
   if (A.ready) {
@@ -738,7 +740,7 @@ function toastQ(t) { G.toast(t, 1800); }
 // ---------------- mode start ----------------
 function begin() {
   const s = G.save.set; A.vol = s.vol; A.musicVol = s.mus; A.muted = s.muted; $('sVol').value = s.vol; $('sMus').value = s.mus; $('sShadow').checked = s.shadow; $('sBlur').checked = s.blur; $('mutebtn').textContent = s.muted ? '🔇' : '🔊';
-  A.init(); $('title').classList.remove('on'); $('hud').classList.add('on'); $('tune').classList.toggle('on', $('sTune').checked);
+  A.init(); DH.initTouch && DH.initTouch(G); $('title').classList.remove('on'); $('hud').classList.add('on'); $('tune').classList.toggle('on', $('sTune').checked);
 }
 G.startLot = function () {
   begin(); G.mode = 'lot'; G.hour = 17.8; G.auto = false; G.rain = G.rainTarget = 0; if (G.titleWorld) { scene.remove(G.titleWorld.group); G.titleWorld = null; }

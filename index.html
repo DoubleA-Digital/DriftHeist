@@ -4,7 +4,7 @@
 <script>
 // GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
 // version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
-(function () { var BUILD = '166';
+(function () { var BUILD = '174';
   fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
     v = (v || '').trim(); if (!v || v === BUILD) return;
     try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
@@ -126,6 +126,28 @@ input[type=checkbox]:checked{background:var(--pink);box-shadow:0 0 12px rgba(255
 #loading.boot{animation:none}#loading.boot .bar i{animation-duration:7s}
 #loading .bar i,#loading .spin{will-change:transform}
 #sQual{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 10px;font:700 12px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer}#sQual option{background:#120a26}
+/* phone / tablet controls (touch.js) */
+#touchUI{display:none;position:fixed;inset:0;z-index:28;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#hud.on ~ #touchUI{display:block}body.photo #touchUI{display:none!important}
+#touchUI button,#touchUI .tpad{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+#touchUI .tpad{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:min(42vw,240px);height:120px;border-radius:60px;background:rgba(10,6,28,.35);border:1px solid rgba(255,255,255,.14);display:grid;place-items:center}
+#touchUI .tpad span{position:absolute;bottom:8px;font:700 9px Orbitron,sans-serif;letter-spacing:3px;color:rgba(255,255,255,.35)}
+#touchUI .tpad .trail{position:absolute;left:18%;right:18%;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--cyan),var(--pink));opacity:.35}
+#touchUI .knob{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfd3ff 40%,#6b5fa8);box-shadow:0 0 18px rgba(255,45,149,.5);transition:transform .06s linear}
+#touchUI .tpad.on .knob{transition:none}
+#touchUI .tbtns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,auto);gap:10px;align-items:end}
+#touchUI .tb{width:78px;height:78px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(10,6,28,.45);color:#fff;font:800 11px Orbitron,sans-serif;letter-spacing:1px}
+#touchUI .tb.gas{width:96px;height:120px;border-radius:26px;background:linear-gradient(180deg,rgba(125,255,154,.35),rgba(10,6,28,.5));border-color:rgba(125,255,154,.5)}
+#touchUI .tb.brake{width:84px;height:96px;border-radius:24px;background:linear-gradient(180deg,rgba(255,90,90,.3),rgba(10,6,28,.5));border-color:rgba(255,90,90,.45)}
+#touchUI .tb.drift{border-color:rgba(255,45,149,.6)}#touchUI .tb.nitro{border-color:rgba(0,229,255,.6)}
+#touchUI .tb.on{filter:brightness(1.8);transform:scale(.94)}
+#touchUI .ttop{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:10px}
+#touchUI .ttop button{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(10,6,28,.5);color:#fff;font-size:16px}
+/* on touch screens the minimap and gauges move up out of the thumbs' way */
+body.touch #mini{left:auto;right:12px;top:64px;bottom:auto;width:120px;height:120px}body.touch #miniLbl{display:none}
+body.touch #speedo{right:50%;transform:translateX(50%);bottom:8px;width:150px;height:150px}body.touch #dmg{left:12px;bottom:auto;top:64px}
+body.touch #garageBtn{top:auto;bottom:auto}
+
 @keyframes load{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
 #loading .tip{font-size:16px;letter-spacing:1px;color:#b9b3d6;min-height:24px}#loading .tip b{color:var(--amber);font-family:Orbitron;font-size:12px;letter-spacing:3px;margin-right:8px}
 #loading .spin{width:34px;height:34px;margin:18px auto 0;border:3px solid rgba(255,255,255,.12);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -339,25 +361,27 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=166"></script>
+<script src="js/physics.js?v=174"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=166"></script>
-<script src="js/carmodels.js?v=166"></script>
-<script src="js/fx.js?v=166"></script>
-<script src="js/audio.js?v=166"></script>
-<script src="js/spotify.js?v=166"></script>
-<script src="js/lot.js?v=166"></script>
-<script src="js/trees.js?v=166"></script>
-<script src="js/world.js?v=166"></script>
-<script src="js/nybuildings.js?v=166"></script>
-<script src="js/skyline.js?v=166"></script>
-<script src="js/props.js?v=166"></script>
-<script src="js/streetprops.js?v=166"></script>
-<script src="js/ai.js?v=166"></script>
-<script src="js/missions.js?v=166"></script>
-<script src="js/freeroam.js?v=166"></script>
-<script src="js/game.js?v=166"></script>
-<script src="js/garage.js?v=166"></script>
+<script src="js/models.js?v=174"></script>
+<script src="js/carmodels.js?v=174"></script>
+<script src="js/fx.js?v=174"></script>
+<script src="js/wetfx.js?v=174"></script>
+<script src="js/audio.js?v=174"></script>
+<script src="js/spotify.js?v=174"></script>
+<script src="js/lot.js?v=174"></script>
+<script src="js/trees.js?v=174"></script>
+<script src="js/world.js?v=174"></script>
+<script src="js/nybuildings.js?v=174"></script>
+<script src="js/skyline.js?v=174"></script>
+<script src="js/props.js?v=174"></script>
+<script src="js/streetprops.js?v=174"></script>
+<script src="js/ai.js?v=174"></script>
+<script src="js/missions.js?v=174"></script>
+<script src="js/freeroam.js?v=174"></script>
+<script src="js/touch.js?v=174"></script>
+<script src="js/game.js?v=174"></script>
+<script src="js/garage.js?v=174"></script>
 </body>
 </html>
