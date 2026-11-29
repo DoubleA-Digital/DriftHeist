@@ -200,8 +200,8 @@ class CarPhysics {
     const slopeL = ((gFL + gRL) - (gFR + gRR)) / (4 * hw);   // dh per m leftward
     const tgtGP = -Math.atan(slopeF), tgtGR = Math.atan(slopeL);
     const prevGP = this.gPitch;
-    this.gPitch += (tgtGP - this.gPitch) * Math.min(1, dt * 16);
-    this.gRoll += (tgtGR - this.gRoll) * Math.min(1, dt * 16);
+    this.gPitch += (tgtGP - this.gPitch) * Math.min(1, dt * 30);   // quick enough that the nose doesn't dig into the start of a ramp
+    this.gRoll += (tgtGR - this.gRoll) * Math.min(1, dt * 30);
 
     const vl = this.vx * fx + this.vz * fz, vt = this.vx * lx + this.vz * lz;
     const speed = Math.hypot(this.vx, this.vz);
@@ -455,7 +455,7 @@ class CarPhysics {
     this.pitchV += (w2 * (pT - this.pitchS) - z2 * this.pitchV) * dt; this.pitchS += this.pitchV * dt;
     this.rollV += (w2 * (rT - this.rollS) - z2 * this.rollV) * dt; this.rollS += this.rollV * dt;
     this.heaveV += (-w2 * 1.3 * this.heave - z2 * 1.1 * this.heaveV) * dt; this.heave += this.heaveV * dt;
-    this.heave = clamp(this.heave, -0.22, 0.2);
+    this.heave = clamp(this.heave, -0.07, 0.2);   // compression stops short of the body sinking into the road
     this.bodyPitch = this.gPitch; this.bodyRoll = this.gRoll;
 
     // tip over: tall cars rolling too far
@@ -537,14 +537,20 @@ class CarPhysics {
     this.rpm += ((inp.throttle ? s.maxRpm * 0.8 : s.idle) - this.rpm) * dt * 5;
     this.nitroActive = !!(inp.nitro && this.nitro > 0.01); if (this.nitroActive) this.nitro = Math.max(0, this.nitro - dt * 0.25);
     this.axs *= 1 - 4 * dt; this.ays *= 1 - 4 * dt;
-    // landing: use lowest wheel contact
-    const gNow = env.groundAt(this.x, this.z);
-    const lowest = Math.max(gNow, Math.min(gFL, gFR, gRL, gRR) * 0 + gNow);
-    if (this.y <= gNow && this.vy < 0) {
+    // landing: touch down as soon as any corner of the tilted body reaches the ground under it (checking only the centre
+    // let a nose-down landing, or flying into a rising hillside, sink half the car into the ground first)
+    const gNow = env.groundAt(this.x, this.z), sY = Math.sin(this.yaw), cY = Math.cos(this.yaw), hl = this.dims.len * 0.42, hw = this.dims.wid * 0.46;
+    const dzP = -Math.sin(this.airPitch) * hl, dzR = Math.sin(this.airRoll) * hw;
+    let pen = gNow - this.y;
+    for (const [f, l] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const g = env.groundAt(this.x + sY * hl * f + cY * hw * l, this.z + cY * hl * f - sY * hw * l);
+      if (g > -1) pen = Math.max(pen, g - (this.y + dzP * f + dzR * l));
+    }
+    if (pen >= 0 && this.vy < 0) {
       const impact = -this.vy;
       const gp = this.gPitch, gr = this.gRoll;
       const ep = wrapPi(this.airPitch - gp), er = wrapPi(this.airRoll - gr);
-      this.y = gNow; this.grounded = true;
+      this.y = gNow; this.grounded = true; this.bodyPitch = gp; this.bodyRoll = gr;   // the touchdown frame is drawn level with the ground, not still at the flight angle
       this.lastLandImpact = impact; this.lastAir = this.airTime;
       this.airPitch = this.airRoll = 0;
       this.vy = 0;
@@ -553,8 +559,8 @@ class CarPhysics {
         this.applyDamage(0, 0, Math.min(0.5, 0.08 + impact * 0.012));
         if (this.onLand) this.onLand(impact, true, this.lastAir);
       } else {
-        this.pitchS = clamp(ep, -0.4, 0.4); this.rollS = clamp(er, -0.3, 0.3); this.pitchV = 0; this.rollV = 0;
-        this.heaveV -= clamp(impact * 0.5, 0, 6); this.heave = -0.05;
+        this.pitchS = clamp(ep * 0.12, -0.03, 0.03); this.rollS = clamp(er * 0.12, -0.02, 0.02);   // a small settle, not a tilt that buries the nose this.pitchV = 0; this.rollV = 0;
+        this.heaveV -= clamp(impact * 0.12, 0, 1.2); this.heave = -0.02;
         if (impact > 12) this.applyDamage(0, 0, (impact - 12) * 0.012);
         // landing nose/side keeps speed; tilt error burns speed
         const lose = 1 - clamp((Math.abs(ep) + Math.abs(er)) * 0.18, 0, 0.5);

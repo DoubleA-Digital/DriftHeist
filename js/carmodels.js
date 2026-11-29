@@ -392,7 +392,7 @@ DH.buildModelCar = function (spec, cfg, base) {
       // roll forward (+x rotation for a +z-facing car; the sign was backwards), and never more than ~0.33 rad a frame so fast
       // wheels read as smooth forward motion instead of strobing backwards (wagon-wheel effect)
       const dw = st.wheelRot - (this._wr == null ? st.wheelRot : this._wr); this._wr = st.wheelRot; this._vr = (this._vr || 0) + Math.max(-0.33, Math.min(0.33, dw));
-      for (const w of wheels) { w.pivot.rotation.y = w.front ? st.steer : 0; w.spin.rotation.x = this._vr; w.pivot.position.y = w.baseY + (st.heave < 0 ? st.heave * 0.4 : 0); }
+      for (const w of wheels) { w.pivot.rotation.y = w.front ? st.steer : 0; w.spin.rotation.x = this._vr; w.pivot.position.y = w.baseY; }
     },
     dispose() { tailMat.dispose(); lightMat.dispose(); bodyMat.dispose(); rimMats.forEach(m => m.dispose()); }
   };
