@@ -5,7 +5,7 @@
 // GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
 // version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
 if (parent !== window) addEventListener('error', function (e) { try { parent.postMessage({ dhError: String(e.message || (e.target && e.target.src) || e) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno + ' ' + (e.error && e.error.stack || '').slice(0, 600) }, '*'); } catch (x) {} }, true);
-(function () { var BUILD = '188';
+(function () { var BUILD = '189';
   fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
     v = (v || '').trim(); if (!v || v === BUILD) return;
     try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
@@ -340,7 +340,7 @@ body.cruise #mission{display:none!important}
     <div class="credits" style="margin:12px 0 8px;font-size:10.5px;line-height:1.5;opacity:.62;max-height:120px;overflow:auto">
       <b style="letter-spacing:.12em">3D MODEL CREDITS</b> · all from Sketchfab, CC-BY 4.0 unless noted<br>
       Cars: "Lamborghini Aventador" by BlackCube · "Ford F150 Raptor" by Outlaw Games (CC-BY-NC) · "Ferrari 458 Italia" by vicent091036 · "2027 BMW M3 CS Handschalter" by BMW'S Lost Proxy · "Nissan Skyline GTR r35" by Black Snow · "2005 Mercedes-Benz Sprinter" by Res1n · "McLaren 720s Spider" by Mpgs Studios<br>
-      City: "New York Buildings" by sumitmangela · "Super Low-poly Background Buildings" by Jungle Jim · "Street Light" by adventurer · "Pine Tree" by Andriy Shekh · "Grass" by Cosmic_dust · "Scanned Plants and Grass" by Kless · "Street Objects Pack 2 Revamped" by Paul Cheeseburger · "Sea cargo container - LegendaryGameDev" by ryan_dymon · "Low Poly Cargo Container" by yxungsauce2 · "Cargo Container" by emanuelion (CC-BY-NC)<br>
+      City: "New York Buildings" by sumitmangela · "Super Low-poly Background Buildings" by Jungle Jim · "Street Light" by adventurer · "Pine Tree" by Andriy Shekh · "Grass" by Cosmic_dust · "Scanned Plants and Grass" by Kless · "Street Objects Pack 2 Revamped" by Paul Cheeseburger · "Sea cargo container - LegendaryGameDev" by ryan_dymon · "Low Poly Cargo Container" by yxungsauce2 · "Cargo Container" by emanuelion (CC-BY-NC) · "Realistic Chicago Buildings" by 99.Miles · "Modular Buildings" by BeratKazim<br>
       People: "Low Poly People Free Sample Pack" by Denys Almaral (Sketchfab Standard license)<br>
       Music: CC0 tracks from OpenGameArt by josepharaoh99, iamoneabe, omfgdude, rami99 and fupi · Engine sounds: physically modelled, adapted from "engine-sound-generator" by Antonio-R1 (MIT)
     </div><button class="mi sm" id="bCtrlX"><span class="tx"><b>CLOSE</b></span><kbd>ESC</kbd></button></div></div>
@@ -376,31 +376,31 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=188"></script>
+<script src="js/physics.js?v=189"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=188"></script>
-<script src="js/carmodels.js?v=188"></script>
-<script src="js/fx.js?v=188"></script>
-<script src="js/wetfx.js?v=188"></script>
-<script src="js/audio.js?v=188"></script>
-<script src="js/spotify.js?v=188"></script>
-<script src="js/lot.js?v=188"></script>
-<script src="js/trees.js?v=188"></script>
-<script src="js/world.js?v=188"></script>
-<script src="js/nybuildings.js?v=188"></script>
-<script src="js/skyline.js?v=188"></script>
-<script src="js/props.js?v=188"></script>
-<script src="js/streetprops.js?v=188"></script>
-<script src="js/ai.js?v=188"></script>
-<script src="js/missions.js?v=188"></script>
-<script src="js/freeroam.js?v=188"></script>
-<script src="js/people.js?v=188"></script>
-<script src="js/containers.js?v=188"></script>
-<script src="js/peds.js?v=188"></script>
-<script src="js/multi.js?v=188"></script>
-<script src="js/touch.js?v=188"></script>
-<script src="js/game.js?v=188"></script>
-<script src="js/garage.js?v=188"></script>
+<script src="js/models.js?v=189"></script>
+<script src="js/carmodels.js?v=189"></script>
+<script src="js/fx.js?v=189"></script>
+<script src="js/wetfx.js?v=189"></script>
+<script src="js/audio.js?v=189"></script>
+<script src="js/spotify.js?v=189"></script>
+<script src="js/lot.js?v=189"></script>
+<script src="js/trees.js?v=189"></script>
+<script src="js/world.js?v=189"></script>
+<script src="js/nybuildings.js?v=189"></script>
+<script src="js/skyline.js?v=189"></script>
+<script src="js/props.js?v=189"></script>
+<script src="js/streetprops.js?v=189"></script>
+<script src="js/ai.js?v=189"></script>
+<script src="js/missions.js?v=189"></script>
+<script src="js/freeroam.js?v=189"></script>
+<script src="js/people.js?v=189"></script>
+<script src="js/containers.js?v=189"></script>
+<script src="js/peds.js?v=189"></script>
+<script src="js/multi.js?v=189"></script>
+<script src="js/touch.js?v=189"></script>
+<script src="js/game.js?v=189"></script>
+<script src="js/garage.js?v=189"></script>
 </body>
 </html>

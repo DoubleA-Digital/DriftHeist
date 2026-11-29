@@ -470,8 +470,10 @@ DH.buildCity = function (G) {
       const st = down ? pickStyle([['glass', 0.55], ['modern', 0.25], ['office', 0.2]]) : outer ? pickStyle([['brick', 0.6], ['office', 0.4]]) : pickStyle([['office', 0.45], ['brick', 0.3], ['glass', 0.15], ['modern', 0.1]]);
       const col = tintFor(st), uo = R(), shop = !outer || R() < 0.5;
       // NY set: build as usual (same rng use, same collision box), then drop this lot's procedural geometry
-      const ny = DH.NY_BUILDINGS && !outer, s0 = ny ? geoMark() : null;
-      const nl = ny ? { x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: ht, down } : null; if (ny) world.nyLots.push(nl);
+      // a few low-rise outer lots take the walk-up model (nybuildings.js extras); hashed from the lot so the rng sequence is unchanged
+      const walk = DH.NY_BUILDINGS && outer && ((Math.sin(lx0 * 12.9898 + lz0 * 78.233) * 43758.5453) % 1 + 1) % 1 < 0.025;
+      const ny = DH.NY_BUILDINGS && (!outer || walk), s0 = ny ? geoMark() : null;
+      const nl = ny ? { x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: walk ? 14 : ht, down, walk } : null; if (ny) world.nyLots.push(nl);
       if (ny) { if (down && ht > 80) { nl.box = building(lx0, lx1, lz0, lz1, 0, ht * 0.72, col, uo, 'wall', false, st, shop); building(lx0 + 5, lx1 - 5, lz0 + 5, lz1 - 5, ht * 0.72, ht, col, uo, 'wall', true, st); towerList.push({ x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: ht * 0.72 }); } else { nl.box = building(lx0, lx1, lz0, lz1, 0, ht, col, uo, 'wall', false, st, shop); if (down && ht > 55) towerList.push({ x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: ht }); } geoReset(s0); }
       else if (down && ht > 80) { const t1 = ht * 0.72; building(lx0, lx1, lz0, lz1, 0, t1, col, uo, 'wall', false, st, shop); building(lx0 + 5, lx1 - 5, lz0 + 5, lz1 - 5, t1, ht, col, uo, 'wall', true, st); towerList.push({ x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: t1 }); }
       else { building(lx0, lx1, lz0, lz1, 0, ht, col, uo, 'wall', false, st, shop); if (down && ht > 55) towerList.push({ x0: lx0, x1: lx1, z0: lz0, z1: lz1, h: ht }); }

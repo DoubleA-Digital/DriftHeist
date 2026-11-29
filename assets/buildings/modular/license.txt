@@ -1,0 +1,11 @@
+Model Information:
+* title:	Modular Buildings
+* source:	https://sketchfab.com/3d-models/modular-buildings-0722317320bc485d8b5191d35dd07910
+* author:	BeratKazim (https://sketchfab.com/BeratKazim)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Modular Buildings" (https://sketchfab.com/3d-models/modular-buildings-0722317320bc485d8b5191d35dd07910) by BeratKazim (https://sketchfab.com/BeratKazim) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

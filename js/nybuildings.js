@@ -45,7 +45,7 @@ function load() {
 }
 
 // facade material; at night the darker (glass) pixels light up in random window cells, driven like the city's own wallMats
-function mat(src, cache) {
+function mat(src, cache, glow = true) {
   if (cache.has(src)) return cache.get(src);
   const m = new THREE.MeshStandardMaterial({ map: src.map || null, color: src.map ? 0xffffff : (src.color || 0xcccccc), roughness: 0.9, metalness: 0.05, envMapIntensity: 0.6, emissive: 0x8c8c8c, emissiveIntensity: 0 });
   // street grime: darker, dirtier lower floors fading out by ~8 m, plus a faint contact shadow at the kerb (height from the instance scale)
@@ -59,7 +59,8 @@ function mat(src, cache) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - roofK;');
   };
   const img = src.map && src.map.image;
-  if (img && img.width) jobs.push(async () => {
+  if (!glow) { m.emissive.set(0); m.userData.noGlow = true; }   // brick / stone / iron with no window glass in the photo: no night glow
+  if (img && img.width && glow) jobs.push(async () => {
     // 512 wide is plenty for window glow / glass sheen (was 1024: 4x the work and up to 32 MB of GPU memory per facade)
     const W = 512, H = Math.max(8, Math.min(2048, Math.round(W * img.height / img.width))), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'); g.drawImage(img, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data, N = W * H;
@@ -122,7 +123,7 @@ DH.nyPopulate = function (world) {
     });
     for (const [t, list] of by) for (const p of t.parts) {
       const im = new THREE.InstancedMesh(p.g, p.m, list.length), bb = new THREE.Box3();
-      list.forEach(({ l, mtx }, k) => { im.setMatrixAt(k, mtx); bb.expandByPoint(v.set(l.x0, 0, l.z0)).expandByPoint(v.set(l.x1, l.h, l.z1)); });
+      list.forEach(({ l, mtx }, k) => { (l.inst || (l.inst = [])).push([im, k]); im.setMatrixAt(k, mtx); bb.expandByPoint(v.set(l.x0, 0, l.z0)).expandByPoint(v.set(l.x1, l.h, l.z1)); });
       p.g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); im.frustumCulled = true; im.castShadow = im.receiveShadow = true; world.group.add(im);
     }
     // rooftop gear on the flat roofs: AC units, vents, and the odd timber water tank
@@ -146,6 +147,82 @@ DH.nyPopulate = function (world) {
     }
     for (const m of mats) if (!world.wallMats.includes(m)) world.wallMats.push(m);
     DH.G && DH.G.renderer && DH.G.renderer.compile(DH.G.scene, DH.G.camera);   // compile shaders now, not the first time each prop scrolls into view (hitch)
+    addExtras(world, lots, use, best);
   }).catch(e => console.warn('NY buildings failed to load; city keeps empty lots', e));
 };
+
+// ---- extra building sets, streamed in after the city is up and swapped into the lots they fit best ----
+// "Realistic Chicago Buildings" by 99.Miles: two 60-70 m towers. "Modular Buildings" by BeratKazim: one detailed walk-up
+// with fire stairs and pipes (128k triangles, so only a few copies). Both CC-BY 4.0.
+DH.EXTRA_BUILDINGS_CREDIT = '"Realistic Chicago Buildings" by 99.Miles, "Modular Buildings" by BeratKazim (Sketchfab), CC-BY 4.0';
+const EXTRAS = [
+  { file: 'assets/buildings/chicago/scene.gltf', sets: [
+    { name: 'chicago-black', pick: o => /^(Building_black|Bricks|Bulbs)/.test(o.name), cap: 5, glow: m => !/Bricks|Bulbs/i.test(m.name) },
+    { name: 'chicago-tower', pick: o => /^Building_\d/.test(o.name), cap: 5, glow: () => true }] },
+  { file: 'assets/buildings/modular/scene.gltf', sets: [
+    { name: 'walkup', near: 'Builgind', cap: 6, glow: () => false, walk: true }] }
+];
+let extrasP = null;
+function loadExtras() {
+  if (extrasP) return extrasP;
+  const mats = new Map();
+  return extrasP = Promise.all(EXTRAS.map(E => new Promise(res => new THREE.GLTFLoader().load(E.file, async gltf => {
+    const sc = gltf.scene; sc.updateMatrixWorld(true); const out = [];
+    let holder = null; sc.traverse(o => { if (!holder && o.children.length > 1) holder = o; });
+    const kids = (holder || sc).children;
+    for (const S of E.sets) {
+      let objs;
+      if (S.near) { const a = kids.find(o => o.name.startsWith(S.near)); if (!a) continue; const ca = new THREE.Box3().setFromObject(a).getCenter(new THREE.Vector3());
+        objs = kids.filter(o => { const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return false; const c = b.getCenter(new THREE.Vector3()); return Math.abs(c.x - ca.x) < 8 && Math.abs(c.z - ca.z) < 8; }); }
+      else objs = kids.filter(S.pick);
+      if (!objs.length) continue;
+      const bb = new THREE.Box3(); objs.forEach(o => bb.expandByObject(o)); const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()), parts = [];
+      for (const ob of objs) ob.traverse(o => {
+        if (!o.isMesh) return;
+        const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.translate(-c.x, -bb.min.y, -c.z); g.scale(1 / size.x, 1 / size.y, 1 / size.z);
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        g.computeVertexNormals(); parts.push({ g, m: mat(o.material, mats, S.glow(o.material)) });
+      });
+      await busy();
+      // one geometry per material (the walk-up alone is 74 meshes: 148 draw calls with shadows)
+      const byM = new Map(); for (const p of parts) { const g = p.g.index ? p.g.toNonIndexed() : p.g; let e = byM.get(p.m); if (!e) byM.set(p.m, e = { p: [], n: [], u: [] }); const PA = g.attributes.position.array, NA = g.attributes.normal.array; for (let i = 0; i < PA.length; i++) { e.p.push(PA[i]); e.n.push(NA[i]); } const U = g.attributes.uv; for (let i = 0; i < g.attributes.position.count; i++) e.u.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0); }
+      const merged = [...byM].map(([m, e]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(e.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(e.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(e.u, 2)); return { g, m }; });
+      await busy();
+      out.push({ name: S.name, w: size.x, h: size.y, d: size.z, parts: merged, cap: S.cap, walk: !!S.walk, extra: true });
+    }
+    res(out);
+  }, undefined, e => { console.warn('extra buildings failed', E.file, e); res([]); }))))
+    .then(async list => { for (const j of jobs.splice(0)) { await yieldFrame(); budget0 = performance.now(); await j(); } return { tpls: list.flat(), mats: [...mats.values()] }; });   // their window-glow maps too
+}
+function addExtras(world, lots, use, best) {
+  loadExtras().then(({ tpls, mats }) => {
+    DH.extraTpls = tpls.map(t => t.name + ' ' + [t.w, t.h, t.d].map(x => x.toFixed(0)).join('x'));
+    if (!world.group.parent || !tpls.length) return;
+    const taken = new Set(), M = new THREE.Matrix4(), S = new THREE.Matrix4(), Ry = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    for (const t of tpls) {
+      // the lots this building suits best (shape and height), skipping landmarks and lots another extra already took
+      // the walk-up goes at its real size into the low-rise lots set aside for it (world.js); the towers into lots they suit
+      const real = l => ({ fw: Math.min(t.w, l.x1 - l.x0), fd: Math.min(t.d, l.z1 - l.z0), rot: 0, cost: 0 });
+      const cand = lots.map((l, i) => ({ l, i, f: t.walk ? real(l) : best(t, l, i) })).filter(c => use.get(c.l) && !use.get(c.l).t.landmark && !taken.has(c.l) && !!c.l.walk === t.walk && c.f.cost < 0.9).sort((a, b) => a.f.cost - b.f.cost);
+      // spread them out: no two copies within 160 m of each other
+      const pick = [];
+      for (const c of cand) { if (pick.length >= t.cap) break; const cx = (c.l.x0 + c.l.x1) / 2, cz = (c.l.z0 + c.l.z1) / 2; if (pick.some(p => Math.hypot(p.cx - cx, p.cz - cz) < (t.walk ? 0 : 160))) continue; pick.push({ c, cx, cz }); }
+      (DH.extraPlaced || (DH.extraPlaced = {}))[t.name] = pick.length;   // for checking which lots took them
+      if (!pick.length) continue;
+      const placed = [];
+      for (const { c: { l, f }, cx, cz } of pick) {
+        taken.add(l);
+        for (const [im, k] of l.inst || []) { im.setMatrixAt(k, zero); im.instanceMatrix.needsUpdate = true; }   // hide the building that was there
+        placed.push({ l, mtx: new THREE.Matrix4().makeTranslation(cx, 0, cz).multiply(S.makeScale(f.fw, t.walk ? t.h : l.h, f.fd)).multiply(Ry.makeRotationY(f.rot * Math.PI / 2)) });
+        if (l.box) { l.box.x0 = cx - f.fw / 2; l.box.x1 = cx + f.fw / 2; l.box.z0 = cz - f.fd / 2; l.box.z1 = cz + f.fd / 2; }
+      }
+      for (const p of t.parts) {
+        const im = new THREE.InstancedMesh(p.g, p.m, placed.length), bb = new THREE.Box3();
+        placed.forEach(({ l, mtx }, k) => { im.setMatrixAt(k, mtx); bb.expandByPoint(v.set(l.x0, 0, l.z0)).expandByPoint(v.set(l.x1, l.h, l.z1)); });
+        p.g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); im.castShadow = !t.walk; im.receiveShadow = true; world.group.add(im);   // the 128k-triangle walk-up skips the shadow pass
+      }
+    }
+    for (const m of mats) if (!m.userData.noGlow && !world.wallMats.includes(m)) world.wallMats.push(m);
+  });
+}
 })(window);
