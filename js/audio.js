@@ -184,9 +184,10 @@ const A = DH.audio = {
   },
   buildLoops() {
     const c = this.ctx, mk = (type, f, q) => { const n = this.noise(), fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; const g = c.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(g); g.connect(this.sfx); n.start(); return { n, fl, g }; };
-    this.squeal = mk('bandpass', 1800, 6); this.gravel = mk('lowpass', 700, 0.7); this.wind = mk('lowpass', 500, 0.5);
+    // tyre squeal: three narrow, inharmonic noise bands (a screech, not a buzz) that flutter and chirp, plus a low rubber scrub
+    this.skid = [mk('bandpass', 950, 18), mk('bandpass', 1400, 22), mk('bandpass', 2150, 26)]; this.scrub = mk('bandpass', 420, 0.9); this.skidF = [1, 1, 1];
+    this.gravel = mk('lowpass', 700, 0.7); this.wind = mk('lowpass', 500, 0.5);
     this.rainL = mk('highpass', 2500, 0.5); this.nitroL = mk('bandpass', 900, 1.2); this.roll = mk('lowpass', 220, 0.6);
-    this.sq2 = c.createOscillator(); this.sq2.type = 'sawtooth'; this.sq2G = c.createGain(); this.sq2G.gain.value = 0; this.sq2.connect(this.sq2G); this.sq2G.connect(this.squeal.fl); this.sq2.start();
     // siren
     const s = this.siren = {};
     s.o = c.createOscillator(); s.o.type = 'sawtooth'; s.lf = c.createBiquadFilter(); s.lf.type = 'lowpass'; s.lf.frequency.value = 2200;
@@ -240,9 +241,13 @@ const A = DH.audio = {
     // tires
     const asph = st.surf === 'asphalt' || st.surf === 'concrete';
     const slip = clamp(Math.max(st.slipF, st.slipR) * 0.9 + st.wheelSpin * 0.5, 0, 1.4) * clamp(st.speed / 4, 0, 1);
-    this.squeal.g.gain.setTargetAtTime(asph ? clamp(slip - 0.15, 0, 1) * 0.09 : 0, t, 0.04);
-    this.squeal.fl.frequency.setTargetAtTime(1500 + st.speed * 12 + slip * 500, t, 0.05);
-    this.sq2.frequency.setTargetAtTime(700 + st.speed * 9 + slip * 250, t, 0.05); this.sq2G.gain.setTargetAtTime(asph ? clamp(slip - 0.25, 0, 1) * 0.35 : 0, t, 0.05);
+    const sk = asph ? clamp((slip - 0.18) / 0.8, 0, 1) : 0, base = 820 + st.speed * 5 + slip * 160;
+    this.skid.forEach((b, i) => {
+      this.skidF[i] = clamp(this.skidF[i] + (Math.random() - 0.5) * 0.5, 0.25, 1.3);   // random flutter: the rubber grabs and lets go
+      b.g.gain.setTargetAtTime(sk * sk * [0.34, 0.21, 0.1][i] * this.skidF[i], t, 0.025);
+      b.fl.frequency.setTargetAtTime(base * [1, 1.47, 2.31][i] * (0.97 + 0.06 * Math.random()), t, 0.04);
+    });
+    this.scrub.g.gain.setTargetAtTime(sk * 0.07, t, 0.05); this.scrub.fl.frequency.setTargetAtTime(300 + st.speed * 3, t, 0.1);
     this.gravel.g.gain.setTargetAtTime(!asph ? clamp(st.speed / 25, 0, 1) * 0.06 * (0.45 + slip) : 0, t, 0.06);
     this.roll.g.gain.setTargetAtTime(clamp(st.speed / 40, 0, 1) * 0.05 * (st.airborne ? 0 : 1), t, 0.1);
     this.wind.g.gain.setTargetAtTime(Math.pow(clamp(st.speed / st.maxSpeed, 0, 1.3), 1.6) * 0.12, t, 0.1);

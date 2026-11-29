@@ -225,7 +225,10 @@ class CarPhysics {
     // ground follow / launch detection
     const dy = gC - this.y;
     const vyNeed = clamp(dy / dt, -60, 60);
-    if ((vyNeed - this.vy) / dt < -G * 1.15 - 3 && dy < -0.01 && (dy < -0.22 || this.vy > 0.5)) {   // kerbs/small steps: roll down, don't launch
+    // leave the ground when it falls away faster than gravity (plus aero downforce) can pull the car down: crests and jumps launch
+    // naturally instead of the car being glued to the road; tiny kerbs/steps (<22 cm, not moving up) still just roll down
+    const downA = G + s.downforce * this.speed * this.speed * 0.9 / (s.mass * T.mass);
+    if ((vyNeed - this.vy) / dt < -downA && dy < -0.01 && (dy < -0.22 || this.vy > 0.5)) {
       this.grounded = false; this.airTime = 0;
       this.airPitch = this.gPitch + this.pitchS; this.airRoll = this.gRoll + this.rollS;
       this.airPitchV = clamp((this.gPitch - prevGP) / dt, -1.2, 1.2) * 0.6; this.airRollV = 0;
