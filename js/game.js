@@ -926,11 +926,11 @@ G.revealLoading = function (after) {
 (function () {
   const L = $('loading'); if (!L.classList.contains('boot')) return;
   G.cover = true; const t0 = performance.now(); let calm = 0, prev = performance.now(), models = false; DH.onCarModels(() => { models = true; });
-  // "settled" = the main thread has answered a 100 ms timer on time for 0.8 s straight (no big loading tasks running)
+  // "settled" = the main thread has answered a 100 ms timer on time for 0.4 s straight (no big loading tasks running)
   (function poll() {
     const now = performance.now(), late = now - prev - 100; prev = now;
     calm = late < 45 ? calm + 1 : 0;
-    const ready = G.titleWorld && models && !DH.nyBusy && calm >= 8 && now - t0 > 1500 || now - t0 > 15000;
+    const ready = G.titleWorld && models && !DH.nyBusy && calm >= 4 && now - t0 > 800 || now - t0 > 9000;
     if (!ready) { setTimeout(poll, 100); return; }
     G.revealLoading(); const t = $('title'); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');   // replay the title intro now that it's visible
   })();

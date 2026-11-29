@@ -9,7 +9,8 @@ DH.NY_CREDIT = '"New York Buildings" by sumitmangela (Sketchfab), CC-BY 4.0';
 
 let loading = null;
 // all the processing below is spread over frames (a few ms at a time) so the title screen keeps animating while the city fills in
-const yieldFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+// next frame, or 40 ms at most: Chrome stops frames for a hidden/covered window, which stalled the whole load until the 15 s cap
+const yieldFrame = () => new Promise(r => { let d = 0; const go = () => { if (!d) { d = 1; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 40); });
 let budget0 = 0; const busy = async () => { if (performance.now() - budget0 > 8) { await yieldFrame(); budget0 = performance.now(); } };
 const jobs = [];   // facade night-window maps, filled in after the templates are ready
 // one template per building node, baked into a unit footprint (x,z in -0.5..0.5) and unit height (y 0..1)
