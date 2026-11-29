@@ -630,7 +630,7 @@ DH.buildCity = function (G) {
   // jersey barrier median on highway
   const jb = [];
   for (let z = -900; z < 900; z += 8) { let ok = true; for (const hz of [-300, 150, 500]) if (Math.abs(z - hz) < 26) ok = false; if (ok) jb.push(z); }
-  const jbm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.9, 8), new THREE.MeshLambertMaterial({ color: 0x9a9ca6 }), jb.length);
+  const jbm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.9, 8), new THREE.MeshLambertMaterial({ color: new THREE.Color(0x7d7f86).convertSRGBToLinear() }), jb.length);   // concrete grey (a linear 0x9a9ca6 glowed near-white under headlights)
   jb.forEach((z, i) => { dm.position.set(700, 0.45, z + 4); dm.updateMatrix(); jbm.setMatrixAt(i, dm.matrix); if (i % 2 === 0) { const nxt = jb[i + 1] === z + 8 ? z + 16 : z + 8; addBox(699.4, 700.6, z, nxt, 'barrier', true); } });
   grp.add(jbm);
   // cranes

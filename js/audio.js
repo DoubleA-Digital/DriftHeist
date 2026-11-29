@@ -96,7 +96,7 @@ const A = DH.audio = {
       w.tb = c.createOscillator(); w.tb.type = 'sine'; w.tbF = c.createBiquadFilter(); w.tbF.type = 'bandpass'; w.tbF.Q.value = 8; w.tbG = c.createGain(); w.tbG.gain.value = 0;
       w.tb.connect(w.tbF); w.tbF.connect(w.tbG); w.tbG.connect(this.sfx); w.tb.start();
       w.boost = 0; w.thr = 0; w.id = null; this.eng.out.gain.value = 0;
-      return c.audioWorklet.addModule('js/enginephys.worklet.js?v=152').then(() => { this.physOk = true; });
+      return c.audioWorklet.addModule('js/enginephys.worklet.js?v=165').then(() => { this.physOk = true; });
     }).catch(() => {});
   },
   // ---- physically modelled engines (js/enginephys.worklet.js): cylinders, valves and exhaust pipes simulated as waveguides, so the
@@ -230,7 +230,7 @@ const A = DH.audio = {
       }
       w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (ph ? 0 : smp ? 0.15 : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
       // lifting off hard at high revs: crackle and pop on the overrun
-      if (w.thr > 0.6 && th < 0.15 && rf > 0.5) w.node.port.postMessage({ pop: 0.5 + rf * 0.5 });
+      if (w.thr > 0.6 && th < 0.15 && rf > 0.5) (ph ? ph.node : w.node).port.postMessage({ pop: 0.5 + rf * 0.5 });
       // turbo: spool whistle rises with boost; dump valve hiss on a big lift
       const tb = sd.turbo || 0; w.boost += (th * rf - w.boost) * Math.min(1, dt * (th > w.boost ? 2.2 : 6));
       w.tb.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05); w.tbF.frequency.setTargetAtTime(1800 + rf * 4200, t, 0.05);

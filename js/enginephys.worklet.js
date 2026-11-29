@@ -81,11 +81,12 @@ class PhysEngine extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.rev = 0; this.intakeLP = new LowpassFilter(11000); this.crankLP = new LowpassFilter(75); this.blockLP = new LowpassFilter(125);
-    this.dcX = 0; this.dcY = 0; this.jitter = 0.04; this.mix = { intake: 1, block: 1, outlet: 1, gain: 0.1 };
+    this.dcX = 0; this.dcY = 0; this.jitter = 0.04; this.pop = 0; this.popE = 0; this.mix = { intake: 1, block: 1, outlet: 1, gain: 0.1 };
     this.port.onmessage = e => this.configure(e.data);
     if (options && options.processorOptions && options.processorOptions.cylinders) this.configure(options.processorOptions);
   }
   configure(p) {
+    if (p.pop) { this.pop = Math.max(this.pop, p.pop); return; }   // overrun: crackle for a moment after a high-rpm lift
     if (p.mix) Object.assign(this.mix, p.mix);
     if (p.jitter != null) this.jitter = p.jitter;
     if (!p.cylinders) return;
@@ -110,6 +111,9 @@ class PhysEngine extends AudioWorkletProcessor {
       // small zero-mean crank jitter so cylinders fire evenly (the original's 0..0.25 offset scrambled a 12-cylinder firing order)
       const crank = this.crankLP.run((Math.random() - 0.5) * this.jitter);
       const B = this.banks;
+      // unburnt fuel igniting in the exhaust: random sharp pressure kicks into the pipes, shaped by the same pipes and muffler
+      if (this.pop > 0) { this.pop -= 1 / sampleRate; if (Math.random() < 14 / sampleRate) this.popE = (0.5 + Math.random()) * 6; }
+      if (this.popE > 0.01) { const k = this.popE * (Math.random() * 2 - 1); for (const bk of B) bk.pipeIn += k; this.popE *= 0.9935; }
       let block = 0, intake = 0, outletSound = 0;
       for (let k = 0; k < C.length; k++) {
         const c = C[k], bk = B[c.bank];

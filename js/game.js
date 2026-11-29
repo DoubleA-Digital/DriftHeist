@@ -87,9 +87,9 @@ class Mountains {
             vec3 rock = mix(vec3(0.17, 0.17, 0.23), vec3(0.04, 0.035, 0.08), night) * sh;
             vec3 c = mix(rock, hor, 0.1 + 0.32 * layer);                                    // farther ranges sink a little into the haze
             // snow line wanders with the gullies (snow fills gullies, rock ribs poke through)
-            float snowN = vn(vec2(vU * 0.045, vY * 0.05)) * 0.65 + vn(vec2(vU * 0.2, vY * 0.2)) * 0.35;
+            float snowN = vn(vec2(vU * 0.04, vY * 0.04)) * 0.8 + vn(vec2(vU * 0.12, vY * 0.1)) * 0.2;   // broad drifts, no pixel speckle
             float sl = 0.66 + 0.22 * (snowN - 0.5) - 0.06 * layer;
-            float snow = smoothstep(sl, sl + 0.05, t) * smoothstep(0.55, 0.8, vK) * (0.55 + 0.45 * layer) * (1.0 - night * 0.45);
+            float snow = smoothstep(sl - 0.03, sl + 0.07, t) * smoothstep(0.55, 0.8, vK) * (0.55 + 0.45 * layer) * (1.0 - night * 0.45);
             vec3 snowCol = mix(mix(vec3(1.0, 0.8, 0.74), vec3(0.62, 0.72, 1.0), night), hor, 0.22 + 0.2 * layer);   // pink alpenglow at dusk, cold moonlight at night
             c = mix(c, snowCol * (0.55 + 0.45 * vSh), snow);
             float rim = smoothstep(0.988, 1.0, vK) * (0.5 + 0.4 * layer);                  // thin sky-lit rim along each ridge line
