@@ -50,31 +50,51 @@ class Mountains {
     let seed = 20261128; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     // 1D value noise around the ring (wraps), ridged for sharp peaks
     const noise = (n) => { const t = []; for (let i = 0; i < n; i++) t.push(rnd()); return x => { const i = Math.floor(x), f = x - i, a = t[((i % n) + n) % n], b = t[(((i + 1) % n) + n) % n], s = f * f * (3 - 2 * f); return a + (b - a) * s; }; };
-    const LAYERS = [{ r: 820, lo: 22, hi: 105, oct: 34, layer: 0 }, { r: 880, lo: 50, hi: 165, oct: 22, layer: 0.5 }, { r: 940, lo: 80, hi: 240, oct: 14, layer: 1 }];   // inside ~1 km: geometry past that never showed
+    const LAYERS = [{ r: 820, lo: 14, hi: 110, peaks: 22, layer: 0 }, { r: 880, lo: 30, hi: 170, peaks: 16, layer: 0.5 }, { r: 940, lo: 45, hi: 250, peaks: 11, layer: 1 }];   // inside ~1 km: geometry past that never showed
     for (const L of LAYERS) {
-      const N = 360, n1 = noise(L.oct), n2 = noise(L.oct * 3), n3 = noise(L.oct * 7), H = [];
-      for (let i = 0; i <= N; i++) { const x = i / N; const ridge = 1 - Math.abs(n1(x * L.oct) * 2 - 1); const v = 0.55 * ridge * ridge + 0.3 * n2(x * L.oct * 3) + 0.15 * n3(x * L.oct * 7); H.push(L.lo + (L.hi - L.lo) * v); }
-      const pos = [], k = [], sh = [], idx = [];
+      // silhouette = a row of distinct sharp-topped peaks (random height, width, lean) + ridged fractal detail that's strongest up high,
+      // sampled finely enough (1440 steps) that crags and notches show instead of smooth humps
+      const N = 1440, oct = [noise(24), noise(61), noise(157), noise(397)], P = [];
+      for (let p = 0; p < L.peaks; p++) P.push({ x: (p + 0.15 + rnd() * 0.7) / L.peaks, h: 0.35 + 0.65 * Math.pow(rnd(), 0.8), w: (0.45 + rnd() * 0.9) / L.peaks, lean: (rnd() - 0.5) * 0.6 });
+      const H = [];
+      for (let i = 0; i <= N; i++) {
+        const x = i / N; let base = 0;
+        for (const q of P) { let d = x - q.x; d -= Math.round(d); d = d / q.w * (1 + q.lean * Math.sign(d)); base = Math.max(base, q.h * Math.pow(Math.max(0, 1 - Math.abs(d)), 1.6)); }
+        let det = 0, amp = 0.5, tot = 0;
+        for (let o = 0; o < 4; o++) { const r = 1 - Math.abs(oct[o](x * [24, 61, 157, 397][o]) * 2 - 1); det += amp * r * r; tot += amp; amp *= 0.5; }
+        det /= tot;
+        const v = Math.max(0, base * (0.82 + 0.3 * det) + 0.12 * det - 0.04);
+        H.push(L.lo + (L.hi - L.lo) * Math.min(1.15, v));
+      }
+      const pos = [], k = [], sh = [], uu = [], idx = [];
       for (let i = 0; i <= N; i++) {
         const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), h = H[i], slope = (H[Math.min(N, i + 1)] - H[Math.max(0, i - 1)]) / (2 * L.r * Math.PI * 2 / N);
-        pos.push(c * L.r, -180, s * L.r, c * L.r, h, s * L.r); k.push(0, 1); const shade = 0.78 + 0.3 * Math.max(-1, Math.min(1, slope * 2.2)); sh.push(shade, shade);
+        pos.push(c * L.r, -180, s * L.r, c * L.r, h, s * L.r); k.push(0, 1); uu.push(i / N * L.r * 6.283, i / N * L.r * 6.283);
+        // one side of every ridge faces the light, the other falls into shadow
+        const shade = 0.72 + 0.5 * Math.max(-1, Math.min(1, slope * 1.6)); sh.push(shade, shade);
         if (i < N) { const b = i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); g.setAttribute('sh', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); g.setAttribute('sh', new THREE.Float32BufferAttribute(sh, 1)); g.setAttribute('uu', new THREE.Float32BufferAttribute(uu, 1)); g.setIndex(idx);
       const m = new THREE.ShaderMaterial({ uniforms: Object.assign({ layer: { value: L.layer }, hmax: { value: L.hi } }, this.u), side: THREE.DoubleSide, depthWrite: true,
-        vertexShader: 'attribute float k; attribute float sh; varying float vK; varying float vSh; varying float vY; void main(){ vK=k; vSh=sh; vY=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax, fogMul; varying float vK; varying float vSh; varying float vY;
+        vertexShader: 'attribute float k; attribute float sh; attribute float uu; varying float vK; varying float vSh; varying float vY; varying float vU; void main(){ vK=k; vSh=sh; vY=position.y; vU=uu; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: `uniform vec3 hor; uniform float day, night, layer, hmax, fogMul; varying float vK; varying float vSh; varying float vY; varying float vU;
+          float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
           void main(){ float t = clamp(vY / hmax, 0.0, 1.0);
-            // dusk/night skies are bright at the horizon, so the ranges read as dark layered silhouettes: the nearest darkest
-            vec3 rock = mix(vec3(0.16, 0.17, 0.24), vec3(0.035, 0.03, 0.075), night) * vSh;
+            // gullies and rock bands: noise stretched down the slope, so faces read as rock rather than flat paint
+            float gully = vn(vec2(vU * 0.08, vY * 0.03)) * 0.55 + vn(vec2(vU * 0.3, vY * 0.11)) * 0.3 + vn(vec2(vU * 1.1, vY * 0.4)) * 0.15;
+            float sh = vSh * (0.78 + 0.44 * gully);
+            vec3 rock = mix(vec3(0.17, 0.17, 0.23), vec3(0.04, 0.035, 0.08), night) * sh;
             vec3 c = mix(rock, hor, 0.1 + 0.32 * layer);                                    // farther ranges sink a little into the haze
-            float snow = smoothstep(0.58, 0.82, t) * (0.45 + 0.55 * layer) * (1.0 - night * 0.45);
-            vec3 snowCol = mix(mix(vec3(1.0, 0.78, 0.72), vec3(0.62, 0.72, 1.0), night), hor, 0.25 + 0.2 * layer);   // pink alpenglow at dusk, cold moonlight at night
-            c = mix(c, snowCol * (0.65 + 0.35 * vSh), snow);
-            // thin glowing rim along each ridge line, lit by the sky behind it
-            float rim = smoothstep(0.985, 1.0, vK) * (0.6 + 0.4 * layer);
-            c += hor * rim * (0.5 + 0.4 * night);
-            c = mix(hor * fogMul, c, smoothstep(-20.0, hmax * 0.45, vY));                       // base dissolves into the fog colour
+            // snow line wanders with the gullies (snow fills gullies, rock ribs poke through)
+            float snowN = vn(vec2(vU * 0.045, vY * 0.05)) * 0.65 + vn(vec2(vU * 0.2, vY * 0.2)) * 0.35;
+            float sl = 0.66 + 0.22 * (snowN - 0.5) - 0.06 * layer;
+            float snow = smoothstep(sl, sl + 0.05, t) * smoothstep(0.55, 0.8, vK) * (0.55 + 0.45 * layer) * (1.0 - night * 0.45);
+            vec3 snowCol = mix(mix(vec3(1.0, 0.8, 0.74), vec3(0.62, 0.72, 1.0), night), hor, 0.22 + 0.2 * layer);   // pink alpenglow at dusk, cold moonlight at night
+            c = mix(c, snowCol * (0.55 + 0.45 * vSh), snow);
+            float rim = smoothstep(0.988, 1.0, vK) * (0.5 + 0.4 * layer);                  // thin sky-lit rim along each ridge line
+            c += hor * rim * (0.45 + 0.35 * night);
+            c = mix(hor * fogMul, c, smoothstep(-20.0, hmax * 0.4, vY));                        // base dissolves into the fog colour
             gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -9; this.group.add(mesh);
     }
