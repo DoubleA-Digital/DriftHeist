@@ -929,7 +929,6 @@ G.revealLoading = function (after) {
   // "settled" = the main thread has answered a 100 ms timer on time for 0.4 s straight (no big loading tasks running)
   (function poll() {
     const now = performance.now(), late = now - prev - 100; prev = now;
-    if (parent !== window && (!window._dbgT || now - window._dbgT > 1000)) { window._dbgT = now; try { parent.postMessage({ dhBoot: [now | 0, !!G.titleWorld, models, DH.nyBusy, calm, late | 0] }, '*'); } catch (e) {} }   // load state for the host page (debugging embeds)
     calm = late < 45 ? calm + 1 : 0;
     const ready = G.titleWorld && models && !DH.nyBusy && calm >= 4 && now - t0 > 800 || now - t0 > 9000;
     if (!ready) { setTimeout(poll, 100); return; }

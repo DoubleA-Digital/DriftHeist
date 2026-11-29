@@ -99,7 +99,7 @@ const PROF = {
   truckCab: { keys: [[-1, .15, .97, .48, .95, .9, .92], [-.92, .14, 1, .48, .95, .92, .95], [.5, .14, 1, .48, .95, .92, .95], [.78, .14, 1, .46, .97, .5, .53], [.82, .14, 1, .46, .97, .46, .5], [1, .16, .95, .42, .92, .42, .45]],
     ws: [.5, .8], rw: [2, 2], over: [[-1, -.9, M.PAINT, true]], seams: [.2], flare: 0, rearCap: M.PAINT }
 };
-const CARSTYLE = { bulldog: 'muscle', cruiser: 'sedan', vireo: 'sport', interceptor: 'gt', rhino: 'suv', courier: 'van', velox: 'hyper', furia: 'wedge' };
+const CARSTYLE = { bulldog: 'muscle', cruiser: 'sedan', vireo: 'sport', interceptor: 'gt', rhino: 'suv', courier: 'van', velox: 'hyper', furia: 'wedge', aero: 'hyper' };
 
 // station cross-section in metres (half side, bottom centre -> top centre)
 const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -411,7 +411,7 @@ function makeWheelParts(spin, spec, style, rimColor, side) {
 
 // ---- player / police / racer cars ----
 function carGeometry(spec, oz) {
-  const d = spec.dims, P = PROF[CARSTYLE[spec.id]], aF = spec.L * (1 - spec.cgF), bR = spec.L * spec.cgF;
+  const d = spec.dims, P = PROF[CARSTYLE[spec.id] || 'sport'], aF = spec.L * (1 - spec.cgF), bR = spec.L * spec.cgF;
   const B = { H: d.hgt, hw: d.wid / 2, hl: d.len / 2, zo: oz, N: 72, axles: [{ z: aF, r: d.wr, Ra: d.wr * 1.14 }, { z: -bR, r: d.wr, Ra: d.wr * 1.14 }] };
   if (spec.id === 'cruiser') B.livery = [-0.46, 0.37];
   if (spec.id === 'interceptor') B.stripe = [-0.97, 0.97];
