@@ -142,6 +142,8 @@ class Police {
     // vision
     let sees = false, near = 1e9;
     for (const c of this.cops) { if (c.dead || c.rb) continue; const d = Math.hypot(c.phys.x - ph.x, c.phys.z - ph.z); near = Math.min(near, d); if (d < 230 && !w.losBlocked(c.phys.x, c.phys.z, ph.x, ph.z)) { sees = true; break; } }
+    if (this.stepHeli(dt)) sees = true;
+    this.stepSpikes(dt);
     this.sees = sees;
     if (this.level > 0) {
       if (sees) { this.lostT = 0; this.last.x = ph.x; this.last.z = ph.z; }
@@ -170,8 +172,57 @@ class Police {
       const px = ph.x + Math.sin(vd) * d, pz = ph.z + Math.cos(vd) * d, r = w.nearestRoad(px, pz); if (!r.edge || r.edge.kind === 'hill' && false) continue; const dd = Math.hypot(r.x - ph.x, r.z - ph.z); if (dd < 150 || dd > 380) continue;
       const nx = Math.cos(r.yaw), nz = -Math.sin(r.yaw), n = r.edge.kind === 'hwy' ? 5 : 3, sp = r.edge.kind === 'hwy' ? 7 : 5.2;
       for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * sp; this.spawnCop({ x: r.x + nx * o, z: r.z + nz * o, yaw: r.yaw + Math.PI / 2 + (i % 2 ? 0.25 : -0.2) }); }
-      G.msg('ROADBLOCK AHEAD', '#ff6a6a'); return;
+      // 4+ stars: a spike strip across the road on the approach side, in front of the block
+      if (this.level >= 4) { const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), sg = Math.sign((ph.x - r.x) * fx + (ph.z - r.z) * fz) || 1; this.addSpikes(r.x + fx * sg * 26, r.z + fz * sg * 26, r.yaw, (n - 1) * sp + 9); }
+      G.msg(this.level >= 4 ? 'ROADBLOCK + SPIKES AHEAD' : 'ROADBLOCK AHEAD', '#ff6a6a'); return;
     }
+  }
+  // ---- spike strips: drive over one and your tyres shred (much less grip and speed) until you repair or 25 s pass
+  addSpikes(x, z, yaw, len) {
+    const G = this.G, grp = new THREE.Group(), y = this.w.groundAt(x, z) + 0.06;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.6), new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.6, metalness: 0.5 })); grp.add(base);
+    const spk = new THREE.InstancedMesh(new THREE.ConeGeometry(0.06, 0.22, 4), new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.9, roughness: 0.25 }), Math.floor(len / 0.35)), m = new THREE.Matrix4();
+    for (let i = 0; i < spk.count; i++) { m.makeTranslation(-len / 2 + 0.2 + i * 0.35, 0.13, (i % 2 ? 0.15 : -0.15)); spk.setMatrixAt(i, m); } grp.add(spk);
+    grp.position.set(x, y, z); grp.rotation.y = yaw + Math.PI / 2; G.scene.add(grp);   // length runs across the road
+    (this.spikes || (this.spikes = [])).push({ x, z, yaw, len, grp, t: 0 });
+  }
+  stepSpikes(dt) {
+    const G = this.G, ph = G.player.phys;
+    if (ph.spikedT > 0) { ph.spikedT -= dt; if (ph.spikedT <= 0 || ph.health >= 0.999 && ph._spikeHealth < 0.999) this.unspike(); }
+    for (let i = (this.spikes || []).length - 1; i >= 0; i--) {
+      const S = this.spikes[i]; S.t += dt; const dx = ph.x - S.x, dz = ph.z - S.z, along = dx * Math.cos(S.yaw) - dz * Math.sin(S.yaw), across = dx * Math.sin(S.yaw) + dz * Math.cos(S.yaw);
+      if (Math.abs(along) < S.len / 2 + 0.5 && Math.abs(across) < 1.4 && ph.grounded && !(ph.spikedT > 0)) this.spike();
+      if (S.t > 45 || Math.hypot(dx, dz) > 500) { G.scene.remove(S.grp); this.spikes.splice(i, 1); }
+    }
+  }
+  spike() {
+    const G = this.G, ph = G.player.phys, T = ph.tune; ph.spikedT = 25; ph._spikeHealth = ph.health; ph._spikeGrip = [T.gripF, T.gripR];
+    T.gripF *= 0.55; T.gripR *= 0.5; ph._spikeSpec = ph.spec; ph.spec = Object.assign({}, ph.spec, { topSpeed: ph.spec.topSpeed * 0.55 });
+    G.msg('TYRES SPIKED!', '#ff6a6a', true); A.impact(0.5); G.shakeAmt = Math.max(G.shakeAmt || 0, 0.8);
+    for (let i = 0; i < 30; i++) G.sparks && G.sparks.emit(ph.x + (Math.random() - 0.5) * 2, ph.y + 0.2, ph.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.5, 0.4, 0.1, 1, 0.6, 0.2, 0.8);
+  }
+  unspike() {
+    const ph = this.G.player.phys; if (!ph._spikeGrip) return; ph.tune.gripF = ph._spikeGrip[0]; ph.tune.gripR = ph._spikeGrip[1]; ph.spec = ph._spikeSpec || ph.spec; ph._spikeGrip = null; ph.spikedT = 0;
+    this.G.toast('Tyres fixed', 1400);
+  }
+  // ---- helicopter: joins at 4+ stars, hovers over you with a searchlight and keeps you spotted unless you outrun it
+  stepHeli(dt) {
+    const G = this.G, ph = G.player.phys;
+    if (this.level >= 4 && !this.heli) this.heli = makeHeli(G, ph);
+    const H = this.heli; if (!H) return false;
+    if (this.level < 4) { H.leave = true; }
+    const tx = ph.x + ph.vx * 1.2, tz = ph.z + ph.vz * 1.2;
+    if (H.leave) { H.x += H.vx * dt; H.z += H.vz * dt; H.y += 6 * dt; if (Math.hypot(H.x - ph.x, H.z - ph.z) > 600) { G.scene.remove(H.grp, H.beam, H.pool); this.heli = null; return false; } }
+    else { const dx = tx - H.x, dz = tz - H.z, d = Math.hypot(dx, dz) || 1, sp = Math.min(38, d * 0.9); H.vx += (dx / d * sp - H.vx) * Math.min(1, dt * 1.2); H.vz += (dz / d * sp - H.vz) * Math.min(1, dt * 1.2); H.x += H.vx * dt; H.z += H.vz * dt; H.y += (this.w.groundAt(H.x, H.z) + 55 - H.y) * Math.min(1, dt); }
+    H.grp.position.set(H.x, H.y, H.z); H.grp.rotation.y = Math.atan2(H.vx, H.vz); H.grp.rotation.x = Math.min(0.35, Math.hypot(H.vx, H.vz) / 100); H.rotor.rotation.y += dt * 40; H.tail.rotation.x += dt * 60;
+    // searchlight: cone from the heli to a pool on the ground near you
+    const gx = H.x + (ph.x - H.x) * 0.85, gz = H.z + (ph.z - H.z) * 0.85, gy = this.w.groundAt(gx, gz), len = Math.hypot(gx - H.x, gy - H.y, gz - H.z);
+    H.beam.position.set((H.x + gx) / 2, (H.y + gy) / 2, (H.z + gz) / 2); H.beam.scale.set(1, len, 1); H.beam.lookAt(gx, gy, gz); H.beam.rotateX(Math.PI / 2);
+    H.pool.position.set(gx, gy + 0.15, gz); const on = G.night > 0.3; H.beam.visible = H.pool.visible = on && !H.leave;
+    H.lamp.material.color.setHex((G.time * 2.5 | 0) % 2 ? 0xff2030 : 0x30ff60);
+    // rotor thump, louder the closer it is
+    const hd = Math.hypot(H.x - ph.x, H.z - ph.z, H.y - ph.y); H.thT -= dt; if (H.thT <= 0) { H.thT = 0.115; A.burst('lowpass', 95, 0.09, clamp(1 - hd / 260, 0, 1) * 0.22); }
+    return !H.leave && Math.hypot(H.x - ph.x, H.z - ph.z) < 90;   // spotted from above
   }
   busted() {
     const G = this.G; this.bustT = 0; G.hintLock = false; G.hint(); const fine = Math.min(G.save.cash, 300 + this.level * 150); G.msg('BUSTED!', '#ff3b4a', true); A.bad();
@@ -182,7 +233,11 @@ class Police {
     // target selection
     let tx, tz, direct = false; const dist = Math.hypot(ph.x - p.x, ph.z - p.z);
     c.pathT -= dt;
-    if (sees && dist < 160 && !w.losBlocked(p.x, p.z, ph.x, ph.z)) { direct = true; const lead = clamp(dist / 40, 0, 1.2); tx = ph.x + ph.vx * lead * 0.5; tz = ph.z + ph.vz * lead * 0.5; c.path = null; }
+    if (sees && dist < 160 && !w.losBlocked(p.x, p.z, ph.x, ph.z)) {
+      direct = true; const lead = clamp(dist / 40, 0, 1.2); tx = ph.x + ph.vx * lead * 0.5; tz = ph.z + ph.vz * lead * 0.5; c.path = null;
+      // close in, cops split up: some aim alongside your front wheels to box you in / PIT you instead of all queuing behind
+      if (dist < 45 && ph.speed > 6) { const side = (c.id < 0.5 ? 1 : -1) * (lvl >= 2 ? 1 : 0), py = Math.atan2(ph.vx, ph.vz); tx += Math.cos(py) * side * 3.2 + Math.sin(py) * 3; tz += -Math.sin(py) * side * 3.2 + Math.cos(py) * 3; }
+    }
     else {
       if (!c.path || c.pathT <= 0) { c.pathT = 2.5; const tgt = sees ? ph : this.last, na = w.nearestNode(p.x, p.z), nb = w.nearestNode(tgt.x, tgt.z); c.path = findPath(w, na, nb); c.pi = 0; }
       if (c.path && c.path.length) { while (c.pi < c.path.length - 1 && Math.hypot(c.path[c.pi].x - p.x, c.path[c.pi].z - p.z) < 16) c.pi++; const q = c.path[Math.min(c.path.length - 1, c.pi + 1)]; tx = q.x; tz = q.z; } else { tx = ph.x; tz = ph.z; }
@@ -214,6 +269,25 @@ class Police {
     for (const c of this.cops) { if (c.dead || c.rb) continue; const dx = c.phys.x - cam.position.x, dz = c.phys.z - cam.position.z, d = Math.hypot(dx, dz); if (d < best) { best = d; pan = -(dx * f.z - dz * f.x) / (d || 1); } }
     return { vol: clamp(1 - best / 300, 0, 1) ** 1.5, pan };
   }
+}
+function makeHeli(G, ph) {
+  const grp = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: 0x1c2333, roughness: 0.5, metalness: 0.4 }), stripe = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.5 });
+  const cab = new THREE.Mesh(new THREE.SphereGeometry(1.6, 14, 10), body); cab.scale.set(1, 0.9, 1.7); grp.add(cab);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0a1018, roughness: 0.1, metalness: 0.8 })); glass.position.set(0, 0.25, 1.3); glass.rotation.x = 0.5; grp.add(glass);
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 6, 8), body); boom.rotation.x = Math.PI / 2; boom.position.set(0, 0.3, -4.3); grp.add(boom);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 0.9), stripe); fin.position.set(0, 0.9, -7.1); grp.add(fin);
+  for (const sx of [-0.9, 0.9]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 3.4), stripe); sk.position.set(sx, -1.5, 0.2); grp.add(sk); }
+  const rotor = new THREE.Group(); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 11), body); b.rotation.y = i * Math.PI / 4 * 2; rotor.add(b); } rotor.position.y = 1.7; grp.add(rotor);
+  const tail = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.8, 0.15), body); b.rotation.x = i * Math.PI / 2; tail.add(b); } tail.position.set(0.25, 0.9, -7.1); grp.add(tail);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2030 })); lamp.position.set(0, -1.3, -6.9); grp.add(lamp);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xbfd4ff, transparent: true, opacity: 0.022, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 6, 1, 20, 1, true), beamMat); G.scene.add(beam);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cg = cv.getContext('2d'), gr = cg.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); cg.fillStyle = gr; cg.fillRect(0, 0, 128, 128);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0x9fb4d8, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); pool.rotation.x = -Math.PI / 2; G.scene.add(pool);
+  const a = Math.random() * 6.28, H = { grp, rotor, tail, lamp, beam, pool, x: ph.x + Math.sin(a) * 260, z: ph.z + Math.cos(a) * 260, y: 90, vx: 0, vz: 0, thT: 0, leave: false };
+  grp.traverse(o => { if (o.isMesh) o.castShadow = true; }); G.scene.add(grp);
+  G.msg('POLICE HELICOPTER', '#ff6a6a'); return H;
 }
 DH.Traffic = Traffic; DH.Police = Police;
 })(window);
