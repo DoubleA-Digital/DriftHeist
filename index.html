@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+// GitHub Pages lets browsers keep this page for 10 minutes, so a player (or the CoolMatt embed) can get the old build after an update.
+// version.txt is fetched uncached; if it names a newer build, reload once (a reload re-checks the page with the server).
+(function () { var BUILD = '155';
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
+    v = (v || '').trim(); if (!v || v === BUILD) return;
+    try { if (sessionStorage.getItem('dh.reloadedFor') === v) return; sessionStorage.setItem('dh.reloadedFor', v); } catch (e) { return; }
+    location.reload();
+  }).catch(function () {}); })();
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2310061c%27/%3E%3Cpath d=%27M6 21 L13 9 H26 L19 21 Z%27 fill=%27%23ff2d95%27/%3E%3Cpath d=%27M9 25 H23%27 stroke=%27%2300e5ff%27 stroke-width=%272.5%27/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <title>Drift Heist</title>
@@ -326,25 +336,25 @@ body.cruise #mission{display:none!important}
 <div class="overlay" id="garage"><div id="gpanel" class="panel" style="border-radius:0;border:0"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/physics.js?v=154"></script>
+<script src="js/physics.js?v=155"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script src="js/models.js?v=154"></script>
-<script src="js/carmodels.js?v=154"></script>
-<script src="js/fx.js?v=154"></script>
-<script src="js/audio.js?v=154"></script>
-<script src="js/spotify.js?v=154"></script>
-<script src="js/lot.js?v=154"></script>
-<script src="js/trees.js?v=154"></script>
-<script src="js/world.js?v=154"></script>
-<script src="js/nybuildings.js?v=154"></script>
-<script src="js/skyline.js?v=154"></script>
-<script src="js/props.js?v=154"></script>
-<script src="js/streetprops.js?v=154"></script>
-<script src="js/ai.js?v=154"></script>
-<script src="js/missions.js?v=154"></script>
-<script src="js/freeroam.js?v=154"></script>
-<script src="js/game.js?v=154"></script>
-<script src="js/garage.js?v=154"></script>
+<script src="js/models.js?v=155"></script>
+<script src="js/carmodels.js?v=155"></script>
+<script src="js/fx.js?v=155"></script>
+<script src="js/audio.js?v=155"></script>
+<script src="js/spotify.js?v=155"></script>
+<script src="js/lot.js?v=155"></script>
+<script src="js/trees.js?v=155"></script>
+<script src="js/world.js?v=155"></script>
+<script src="js/nybuildings.js?v=155"></script>
+<script src="js/skyline.js?v=155"></script>
+<script src="js/props.js?v=155"></script>
+<script src="js/streetprops.js?v=155"></script>
+<script src="js/ai.js?v=155"></script>
+<script src="js/missions.js?v=155"></script>
+<script src="js/freeroam.js?v=155"></script>
+<script src="js/game.js?v=155"></script>
+<script src="js/garage.js?v=155"></script>
 </body>
 </html>
