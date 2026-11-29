@@ -105,7 +105,7 @@ const A = DH.audio = {
     furia: { cylinders: 12, banks: 2, intakeWaveguideLength: 100, exhaustWaveguideLength: 100, extractorWaveguideLength: 100,
       intakeOpenReflectionFactor: 0.01, intakeClosedReflectionFactor: 0.95, exhaustOpenReflectionFactor: 0.01, exhaustClosedReflectionFactor: 0.95,
       ignitionTime: 0.016, straightPipeWaveguideLength: 128, straightPipeReflectionFactor: 0.01, mufflerElementsLength: [10, 15, 20, 25], action: 0.1,
-      outletWaveguideLength: 5, outletReflectionFactor: 0.01, jitter: 0.04, mix: { intake: 0.12, block: 0.8, outlet: 1.2, gain: 0.3 } }
+      outletWaveguideLength: 5, outletReflectionFactor: 0.01, jitter: 0.04, mix: { intake: 0.06, block: 0.9, outlet: 1.1, gain: 0.3 } }
   },
   usePhysFor(spec) {
     const cfg = this.PHYS_ENGINES[spec.id], cur = this.phys;
@@ -210,8 +210,8 @@ const A = DH.audio = {
       const ph = this.phys;
       if (ph) {
         ph.node.parameters.get('rpm').setTargetAtTime(Math.max(300, st.rpm), t, 0.03); ph.node.parameters.get('throttle').setTargetAtTime(th, t, 0.04);
-        ph.lp.frequency.setTargetAtTime(1400 + th * 3200 + rf * 2600, t, 0.06);   // muffled off-throttle, opens up under load
-        ph.out.gain.setTargetAtTime((0.38 + th * 0.22) * (1 + rf * 0.4) * engOn, t, 0.05);
+        ph.lp.frequency.setTargetAtTime(1000 + th * 1700 + rf * 1700, t, 0.08);   // muffled off-throttle, opens up under load
+        ph.out.gain.setTargetAtTime((0.25 + th * 0.1) * (1 + rf * 0.3) * engOn, t, 0.08);
       }
       w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (ph ? 0 : smp ? 0.15 : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
       // lifting off hard at high revs: crackle and pop on the overrun
