@@ -96,7 +96,29 @@ const A = DH.audio = {
       w.tb = c.createOscillator(); w.tb.type = 'sine'; w.tbF = c.createBiquadFilter(); w.tbF.type = 'bandpass'; w.tbF.Q.value = 8; w.tbG = c.createGain(); w.tbG.gain.value = 0;
       w.tb.connect(w.tbF); w.tbF.connect(w.tbG); w.tbG.connect(this.sfx); w.tb.start();
       w.boost = 0; w.thr = 0; w.id = null; this.eng.out.gain.value = 0;
+      return c.audioWorklet.addModule('js/enginephys.worklet.js?v=150').then(() => { this.physOk = true; });
     }).catch(() => {});
+  },
+  // ---- physically modelled engines (js/enginephys.worklet.js): cylinders, valves and exhaust pipes simulated as waveguides, so the
+  // note follows rpm and load the way a real engine does with nothing stretched or looped. Lengths are in samples at 44.1 kHz.
+  PHYS_ENGINES: {
+    furia: { cylinders: 12, banks: 2, intakeWaveguideLength: 100, exhaustWaveguideLength: 100, extractorWaveguideLength: 100,
+      intakeOpenReflectionFactor: 0.01, intakeClosedReflectionFactor: 0.95, exhaustOpenReflectionFactor: 0.01, exhaustClosedReflectionFactor: 0.95,
+      ignitionTime: 0.016, straightPipeWaveguideLength: 128, straightPipeReflectionFactor: 0.01, mufflerElementsLength: [10, 15, 20, 25], action: 0.1,
+      outletWaveguideLength: 5, outletReflectionFactor: 0.01, jitter: 0.04, mix: { intake: 0.12, block: 0.8, outlet: 1.2, gain: 0.3 } }
+  },
+  usePhysFor(spec) {
+    const cfg = this.PHYS_ENGINES[spec.id], cur = this.phys;
+    if (cur && cur.id === spec.id) return;
+    if (cur) { const t = this.ctx.currentTime; cur.out.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { cur.node.disconnect(); } catch (e) {} }, 400); this.phys = null; }
+    if (!cfg || !this.physOk) return;
+    const c = this.ctx, ph = { id: spec.id };
+    ph.node = new AudioWorkletNode(c, 'dh-physeng', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: cfg });
+    ph.hp = c.createBiquadFilter(); ph.hp.type = 'highpass'; ph.hp.frequency.value = 35;
+    ph.lp = c.createBiquadFilter(); ph.lp.type = 'lowpass'; ph.lp.Q.value = 0.5; ph.lp.frequency.value = 3000;
+    ph.out = c.createGain(); ph.out.gain.value = 0;
+    ph.node.connect(ph.hp); ph.hp.connect(ph.lp); ph.lp.connect(ph.out); ph.out.connect(this.sfx);
+    this.phys = ph;
   },
   // ---- recorded engines (Freesound, see assets/audio/README.md): a few loops per engine family at different revs, each pitched so
   // its engine order matches the car's rpm. A loop only plays inside a natural speed range (about 0.55x-1.8x): the nearest loops
@@ -105,15 +127,9 @@ const A = DH.audio = {
   // The V12 follows bank order (6): a real Lamborghini's growl is each 6-cylinder bank, not the full 12-pulse whine.
   SAMPLE_SETS: {
     v8: { spread: 0.9, layers: [['v8_idle', 71], ['v8_mid', 184], ['v8_high', 437]] },
-    i6: { layers: [['i6_idle', 69], ['i6_low', 112], ['i6_mid', 166], ['i6_high', 272]] },
-    // OpenGameArt 'racing car engine sound loops' (CC0): purpose-made steady-rpm loops, f = measured engine-cycle rate (Hz).
-    // They only span the top of the rev range, so curve maps rpm onto them gently: fT = curve[0] * (rpm / maxRpm) ^ curve[1]
-    // (redline = the top loop at natural speed, low revs = the bottom loop slowed down, deep rather than chipmunk-high).
-    // pair: only the two loops either side of fT play, crossfaded (they sit close together, blending more would comb)
-    race: { dir: 'oga', ext: 'wav', xf: 0.012, pair: true, curve: [78, 0.5], rate: [0.45, 1.1],
-      layers: [['loop_1_0', 61.6], ['loop_2_0', 65.2], ['loop_3_0', 68.9], ['loop_4_0', 72.5], ['loop_5_0', 76.6]] }
+    i6: { layers: [['i6_idle', 69], ['i6_low', 112], ['i6_mid', 166], ['i6_high', 272]] }
   },
-  CAR_SAMPLES: { furia: 'race', velox: 'v8', aero: 'v8', bulldog: 'i6', vireo: 'i6', rhino: 'i6' },
+  CAR_SAMPLES: { velox: 'v8', aero: 'v8', bulldog: 'i6', vireo: 'i6', rhino: 'i6' },
   _sets: {},
   loadSampleSet(name) {
     if (this._sets[name]) return this._sets[name];
@@ -175,7 +191,7 @@ const A = DH.audio = {
     e.lfo.frequency.setTargetAtTime(Math.max(6, fire * 0.25), t, 0.05); e.lfoG.gain.setTargetAtTime(sd.rough * 0.025, t, 0.1);
     const engOn = (st.engineOn === false ? 0 : 1) * (st.engineVol == null ? 1 : st.engineVol), w = this.weng;
     if (w) {
-      if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); this.useSamplesFor(st.spec); }
+      if (w.id !== st.spec.id) { w.id = st.spec.id; w.node.port.postMessage({ cyl: sd.cyl, rough: sd.rough, tone: sd.tone, diesel: sd.diesel || 0, cross: sd.cross || 0 }); this.useSamplesFor(st.spec); this.usePhysFor(st.spec); }
       w.node.parameters.get('rpm').setTargetAtTime(Math.max(300, st.rpm), t, 0.03); w.node.parameters.get('throttle').setTargetAtTime(th, t, 0.04);
       w.lp.frequency.setTargetAtTime(500 + th * 2600 + rf * 2400 * sd.tone, t, 0.06);   // exhaust opens up under load
       // recorded layers on top when this car has a set; the synth then just adds pulse detail and the overrun pops underneath
@@ -190,7 +206,14 @@ const A = DH.audio = {
         smp.lp.frequency.setTargetAtTime(Math.min(8500, (900 + th * 5200 + rf * 2400) * (0.8 + 0.2 * sd.tone)), t, 0.06);   // off-throttle muffled, on-throttle opens up
         smp.out.gain.setTargetAtTime((0.22 + th * 0.16 + rf * 0.05) * engOn, t, 0.05);
       }
-      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (smp ? (smp.set.pair ? 0 : 0.15) : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
+      if (this.physOk && !this.phys && this.PHYS_ENGINES[st.spec.id]) this.usePhysFor(st.spec);   // worklet module may finish loading after the first frame
+      const ph = this.phys;
+      if (ph) {
+        ph.node.parameters.get('rpm').setTargetAtTime(Math.max(300, st.rpm), t, 0.03); ph.node.parameters.get('throttle').setTargetAtTime(th, t, 0.04);
+        ph.lp.frequency.setTargetAtTime(1400 + th * 3200 + rf * 2600, t, 0.06);   // muffled off-throttle, opens up under load
+        ph.out.gain.setTargetAtTime((0.38 + th * 0.22) * (1 + rf * 0.4) * engOn, t, 0.05);
+      }
+      w.out.gain.setTargetAtTime((0.17 + th * 0.1 + rf * 0.07) * engOn * (ph ? 0 : smp ? 0.15 : 1), t, 0.05);   // under recordings: pops and pulse texture only (none under the steady-rpm loops)
       // lifting off hard at high revs: crackle and pop on the overrun
       if (w.thr > 0.6 && th < 0.15 && rf > 0.5) w.node.port.postMessage({ pop: 0.5 + rf * 0.5 });
       // turbo: spool whistle rises with boost; dump valve hiss on a big lift
